@@ -1,0 +1,613 @@
+'use strict';
+// Coordinates are metres. +Y is up and the camera initially looks toward +Z.
+const TAU=2*Math.PI, clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), {sin,cos,hypot,sqrt,abs}=Math;
+const BOUND_X=108, BOUND_Z=90, DURATION=150, MAX_SNOW=5, CRUISE=15.5, TURBO_SPEED=21, DASH_SPEED=25;
+const BASE_DELAY=15/90, TURBO_DELAY=8/90, POWER_TIME=6;
+const powers={
+ turbo:{title:'Overdrive',tip:'Rapid throws + wild drift',color:'#63fff7'},
+ thunder:{title:'Thundersnow',tip:'Giant snowballs + shockwaves',color:'#ffb5ff'}
+};
+const teams=[
+ ['You','#ff3837','#ab122e','#39e7fa','#007bb9'],
+ ['Bumble','#ffcf32','#dc5b12','#ffb81c','#bd5030'],
+ ['Fizz','#ff58a8','#ac1a7d','#ff76db','#bd2487'],
+ ['Pickle','#9df44b','#3f9949','#b1f83b','#53a638'],
+ ['Riot','#966aff','#49309e','#dda5ff','#701ac1'],
+ ['Ember','#ff7935','#d63418','#ff9f5b','#dd1e23'],
+ ['Mint','#24dfae','#0c858c','#27ffb7','#0a9a82']
+];
+
+const zones=[
+ {x:0,z:3,name:'Starfall Square',color:'#ffcd54'},
+ {x:-46,z:36,name:'Aurora Pines',color:'#65fce4'},
+ {x:46,z:36,name:'The Gearworks',color:'#cd86ff'},
+ {x:46,z:-36,name:'Mirror Lake',color:'#5adeff'},
+ {x:-46,z:-36,name:'Peppermint Row',color:'#ff86b2'}
+];
+// Space out the four destinations and run a second pair of passes
+// through the middle. The original crossroads still starts at the square.
+for(const s of zones.slice(1)){s.x*=1.5;s.z*=1.5}
+const routes=[[0,1],[0,2],[0,3],[0,4],[1,2],[2,3],[3,4],[4,1]];
+const roads=routes.map(([a,b])=>[zones[a],zones[b]]);
+roads.push([{x:0,z:-54},{x:0,z:54}],[{x:-69,z:3},{x:69,z:3}]);
+const icePonds=[[69,-54,26,20],[-57,46.5,15,12],[-33,-6,13.5,9],[31.5,12,13.5,16.5]];
+function river(z){return 24+sin(z*.052)*8.5+4.5*sin(z*.106)}
+function frozen(x,z){
+ if(abs(x-river(z))<4.8)return true;
+ for(const p of icePonds)if(((x-p[0])/p[2])**2+((z-p[1])/p[3])**2<1)return true;
+ return false;
+}
+// Ground coordinates are X and Z. World Y measures height in metres.
+// The skaters, projectiles, shadows and the terrain painter all sample the
+// same quarter-metre height field. Snow banks taper away before the ice.
+const jumps=[
+ [.6,-30,0,-1],[-34.5,28.5,-69,51],[51,40.7,69,51],
+ [-45,-34.2,-69,-57],[-69,0,0,1],[69,9,0,1],[-10,54,1,0],[-21,-54,-1,0],
+ [0,33,0,1],[57,3,-1,0],[-57,3,1,0],[0,-58,0,-1]
+].map(([x,z,a,b])=>({x,z,dx:a/hypot(a,b),dz:b/hypot(a,b)}));
+const banks=[
+ [-36,28,24,22,10.5],[-69,1,30,27,12.7],[-45,-36,28,24,10.8],
+ [-19,-58,29,23,8.4],[-12,57,30,24,10.3],[51,39,22,26,9.8],
+ [72,8,31,33,13.4],[0,-30,19,24,8.5],[-91,66,19,20,11.8],
+ [92,-71,17,17,7],[84,69,23,19,12.3],[-91,-66,20,23,10],
+ [0,32,24,23,10.7],[43,1,20,26,8.8],[-45,2,20,19,7],
+ [-47,75,30,16,8.1],[36,-65,21,25,11.3],[0,79,28,15,7.4],
+ [-3,-78,25,15,7.8],[93,-12,19,27,10.2],[-85,-28,19,25,7.9]
+];
+const GRID=4,STRIDE=BOUND_X*2*GRID+1,ROWS=BOUND_Z*2*GRID+1;
+const elevations=new Float32Array(STRIDE*ROWS);
+function buildRelief(){
+ for(const [x,z,rx,rz,h] of banks.concat(jumps.map(j=>[j.x,j.z,7.5,7.5,1.35]))){
+  for(let iz=Math.max(0,Math.floor((z-rz+BOUND_Z)*GRID));iz<ROWS&&iz<=(z+rz+BOUND_Z)*GRID;iz++){
+   for(let ix=Math.max(0,Math.floor((x-rx+BOUND_X)*GRID));ix<STRIDE&&ix<=(x+rx+BOUND_X)*GRID;ix++){
+    const u=(ix/GRID-BOUND_X-x)/rx,v=(iz/GRID-BOUND_Z-z)/rz;
+    const n=1-u*u-v*v;
+    if(n>0)elevations[iz*STRIDE+ix]+=h*n*n
+   }
+  }
+ }
+ for(let iz=0;iz<ROWS;iz++)for(let ix=0;ix<STRIDE;ix++){
+  const i=iz*STRIDE+ix;
+  if(!elevations[i])continue;
+  const x=ix/GRID-BOUND_X,z=iz/GRID-BOUND_Z;
+  let margin=Math.min(BOUND_X-abs(x),BOUND_Z-abs(z),abs(x-river(z))-4.8);
+  for(const [a,b,w,h] of icePonds)margin=Math.min(margin,(hypot((x-a)/w,(z-b)/h)-1)*Math.min(w,h));
+  const t=clamp((margin-.45)/12);
+  elevations[i]*=t*t*(3-2*t)
+ }
+}
+buildRelief();
+function elevation(x,z){
+ if(abs(x)>=BOUND_X||abs(z)>=BOUND_Z)return 0;
+ const u=(x+BOUND_X)*GRID,v=(z+BOUND_Z)*GRID,ix=Math.floor(u),iz=Math.floor(v);
+ const i=ix+iz*STRIDE,a=u-ix,b=v-iz,e=elevations;
+ return (1-b)*(e[i]*(1-a)+e[i+1]*a)+b*(e[i+STRIDE]*(1-a)+e[i+STRIDE+1]*a)
+}
+function clearance(p){return Math.max(0,p.y-elevation(p.x,p.z))}
+function launch(p,up){
+ p.y=Math.max(p.y,elevation(p.x,p.z));p.vy=Math.max(up,p.vy);p.air=true
+}
+function vertical(g,p,dt){
+ const floor=elevation(p.x,p.z);
+ if(p.air){
+  p.y+=dt*(p.vy-8.5*dt);p.vy-=17*dt;
+  if(p.y>floor)return;
+  if(p.vy<-5&&closeTo(g,p.x,p.z)){
+   g.visual('landing',p.x,floor+.18,p.z,p.i);
+   if(!p.i)g.sound('landing')
+  }
+  p.vy=0;p.air=false
+ }
+ p.y=floor;
+ if(p.speed<6||p.jumpLock)return;
+ for(const j of jumps){
+  const dx=p.x-j.x,dz=p.z-j.z;
+  if(abs(dx)>3.2||abs(dz)>3.2||abs(dx*j.dz-dz*j.dx)>2.9||abs(dx*j.dx+dz*j.dz)>.74)continue;
+  // Carry some uphill velocity off the lip even on a reverse approach.
+  const rise=elevation(p.x+sin(p.heading)*3,p.z+cos(p.heading)*3)-floor;
+  launch(p,8.35+Math.min(4,p.speed*.19)+clamp(rise*2,0,3.4));
+  p.jumpLock=1.45;p.jumps++;
+  g.visual('launch',p.x,p.y+.2,p.z,p.i);
+  if(!p.i)g.sound('lift');
+  break
+ }
+}
+function distance(a,b){return hypot(a.x-b.x,a.z-b.z)}
+function district(pos){return zones.reduce((a,b)=>distance(pos,a)<distance(pos,b)?a:b)}
+function level(p){return Math.min(5,1+Math.floor(p.mass))}
+function scaleOf(p){return 1+.235*p.mass}
+function sizeOf(p){return .91*scaleOf(p)}
+function headY(p){return 2.04*scaleOf(p)}
+function radius(p){return sizeOf(p)}
+function turnRate(p,ice){return 6.4/(1+.59*p.mass)*(ice?.29:1)*(p.power==='turbo'?.77:1)}
+function grow(g,p,amount){
+ const old=level(p);p.mass=Math.min(MAX_SNOW,p.mass+amount);
+ if(p.i===0)g.peak=Math.max(g.peak,level(p));
+ if(level(p)>old){
+  g.visual('level',p.x,p.y+headY(p)+1.5,p.z,level(p));
+  if(!p.i)g.sound('level',level(p))
+ }
+}
+function body(i,x,z){
+ return {i,x,z,vx:0,vz:0,y:elevation(x,z),vy:0,air:false,jumpLock:0,jumps:0,lamps:0,lampsTaken:0,mass:.24,points:0,hit:0,cool:i?2+i*.89:0,arm:0,dash:0,boost:0,
+ speed:0,lean:0,heading:0,crash:0,breaks:0,chain:0,ice:false,drift:0,skid:0,roll:0,wobble:0,wait:0,tx:x,tz:z,face:i?Math.PI:0,armSpan:.32,power:null,active:0};
+}
+function basis(yaw){return {rx:cos(yaw),rz:-sin(yaw),fx:sin(yaw),fz:cos(yaw)}}
+function local(p,b,x,z){return {x:p.x+b.rx*x+b.fx*z,z:p.z+b.rz*x+b.fz*z}}
+function delta(a,b){return Math.atan2(sin(a-b),cos(a-b))}
+
+// A fixed road network makes the landmarks learnable. Keep the center of each
+// path clear of buildings but scatter lighter breakables across its edges.
+const props=[
+ // visual width, collision radius, minimum level to break
+ [8.8,2.74,3],[8.6,2.65,3],[8.5,2.56,5],[10.8,3.3,4],
+ [5.34,1.12,2],[6.9,1.73,2],[5.12,1.61,1],[9.25,2.8,3],
+ [4.42,1.18,1],[2.55,.82,1],[5.2,1.47,2],[2.15,.46,1]
+];
+function village(){
+ const list=[];
+ let seed=5427;
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ function add(k,x,z,s=1){
+  const [w,r,need]=props[k];
+  list.push({k,x,z,w:w*s,r:r*s,need,down:0,frost:0,thaw:0,tremor:0,flip:rand()>.5?1:-1});
+ }
+ // Landmarks, market stalls and street furniture.
+ for(const a of [
+  [2,10,23,1.12],[5,-8.4,18,1.47],[0,-20,8],[1,20,8],[6,-10.4,.4],[6,10.4,.4],
+  [1,-17,-5],[0,17,-5],[6,-7,-17],[4,8.5,-17],[9,-6.7,-7],[9,7,-6],
+  [11,-5.9,3.5],[11,6,3.5],[11,-5.5,10],[11,5.5,10],[10,-26,10],[9,-2.9,15.6],[9,3.2,24],[4,7,31,1.28],[4,-7.9,33,1.22],
+  [5,-47,45,1.7],[0,-56,36],[4,-36,42],[4,-53,30],[8,-46,27],
+  [3,45,46,1.5],[3,56,36],[10,40,25],[10,54,29],[10,35,43],
+  [8,46,-27,1.65],[8,35,-39],[8,54,-44],[8,58,-29],[5,52,-22],
+  [7,-53,-23,1.28],[7,-57,-35],[7,-37,-43],[6,-36,-36],[5,-54,-44]
+ ]){
+  // The architecture keeps its size as each district moves out.
+  if(Math.abs(a[1])>=35){a[1]+=Math.sign(a[1])*23;a[2]+=Math.sign(a[2])*18}
+  add(...a)
+ }
+ for(let i=0;i<5800&&list.length<302;i++){
+  const x=rand()*206-103,z=rand()*170-85,p={x,z},zone=district(p);
+  if(distance(p,zone)<14||hypot(x,z)<24||frozen(x,z))continue;
+  const choices=[[6,1,0,9,4,11],[4,4,4,8,0,5],[3,10,10,11,1,6],[8,4,4,0,11],[7,7,6,9,5,4]][zones.indexOf(zone)];
+  const k=choices[Math.floor(rand()*choices.length)],s=.78+rand()*.42,r=props[k][1]*s;
+  const hard=k!==9&&k!==11;
+  if(list.some(q=>distance(p,q)<q.r+r+(hard&&q.k!==9&&q.k!==11?5.3:3.4)))continue;
+  if(!hard&&list.filter(o=>o.k===k).length>=(k===9?38:65))continue;
+  if(hard&&jumps.some(j=>distance(p,j)<r+5.5))continue;
+  if(roads.some(([A,B])=>{
+   const dx=B.x-A.x,dz=B.z-A.z;
+   const t=clamp(((x-A.x)*dx+(z-A.z)*dz)/(dx*dx+dz*dz));
+   return hypot(x-A.x-t*dx,z-A.z-t*dz)<r+(hard?5.2:1.8)
+  }))continue;
+  add(k,x,z,s);
+ }
+ return list
+}
+function newRound(sound=()=>{},visual=()=>{},free=false){
+ const g={time:0,free,number:0,next:4.2,yaw:0,run:null,world:village(),
+  people:[[0,-6.2],[-9,5.5],[10,6],[6,15],[-62,52],[63,-49],[-67,-51]].map((a,i)=>body(i,...a)),
+  stars:zones.map(a=>({...a,taken:false})),found:0,peak:1,balls:[],sound,visual,
+  aim:null,tags:0,spray:0,snowfalls:0,patches:[],evaded:0,pickups:[],gifts:0,collected:0,tracks:[],toast:'',until:0};
+ return g
+}
+function message(g,s,dur=1.5){g.toast=s;g.until=g.time+dur}
+function closeTo(g,x,z,d=33){const p=g.people[0];return hypot(p.x-x,p.z-z)<d}
+function dash(g,dx,dz){
+ const p=g.people[0];if(p.dash>0||clearance(p)>.5)return;
+ if(hypot(dx,dz)>.1&&p.speed<1)p.heading=Math.atan2(dx,dz);
+ p.speed=DASH_SPEED;p.dash=1.75;p.boost=.31;launch(p,2.3);
+ g.sound('dash');g.visual('dash',p.x,p.y+.25,p.z,p.i)
+}
+// The same thrust and power limits apply to every skater. Limit launch
+// force at low speeds, then spend a fixed amount of kinetic energy per tick.
+function accelerate(speed,mass,dt){
+ const inertia=1+.45*mass;
+ return Math.min(speed+32*dt/inertia,sqrt(speed*speed+2*170*dt/inertia))
+}
+// Drive relative to the skater. A delayed camera can never steer the
+// skater back toward the previous heading as it catches up after a turn.
+function follow(g,dt){
+ const p=g.people[0],h=elevation(p.x,p.z);
+ const gap=delta(p.heading,g.yaw);
+ g.yaw+=clamp(gap*(1-Math.exp(-6.6*dt)),-3.15*dt,3.15*dt);
+ const rise=clamp(h-(g.floor??h),-2.1,2.1);
+ g.floor=h-rise*Math.exp(-9*dt);
+ const aim=h+clearance(p)*.86;
+ g.lift=aim+((g.lift??aim)-aim)*Math.exp(-8*dt);
+ const back=p.mass*.76+p.speed*.085;
+ g.pull=back+((g.pull??back)-back)*Math.exp(-3.1*dt)
+}
+function steer(p,dt,x,z,brake=false,turnStick=null){
+ p.ice=frozen(p.x,p.z);
+ const moving=!brake&&hypot(x,z)>.05;
+ const desired=moving?Math.atan2(x,z):p.heading;
+ const gap=turnStick===null?delta(desired,p.heading):turnStick;
+ const wheel=turnStick!==null;
+ const slip=p.ice?clamp((moving?abs(gap):1.2)-.24)*clamp(p.speed/CRUISE):0;
+ p.drift+=(slip-p.drift)*Math.min(1,dt*8);
+ const top=p.power==='turbo'?TURBO_SPEED:CRUISE;
+ const goal=p.boost?DASH_SPEED:p.air?p.speed:moving?top:0;
+ if(moving){
+  const turn=turnRate(p,p.ice)*dt*(p.air?.33:1);
+  if(wheel)p.heading+=gap*Math.min(turn,dt*2.56/(1+.132*p.mass)*(p.air?.42:1));
+  else if(p.speed<.35)p.heading=desired;
+  else p.heading+=clamp(gap,-turn,turn)
+ }
+ // Turn the whole velocity vector. Mass affects acceleration, steering
+ // and coasting distance but never cuts speed just for changing direction.
+ if(goal>p.speed)p.speed=Math.min(goal,accelerate(p.speed,p.mass,dt));
+ else{
+  const drag=brake?(p.ice?16:31):p.ice?2.45:8;
+  p.speed=Math.max(goal,p.speed-dt*drag/(1+.15*p.mass))
+ }
+ // Freewheel down a grade. Scrubbing speed is a deliberate input.
+ if(!p.air&&!brake&&!p.ice&&p.speed>1&&p.speed<top+4){
+  const downhill=elevation(p.x,p.z)-elevation(p.x+sin(p.heading),p.z+cos(p.heading));
+  p.speed=Math.min(top+4,p.speed+dt*12*clamp(downhill-.05))
+ }
+ p.vx=sin(p.heading)*p.speed;p.vz=cos(p.heading)*p.speed;
+ const bend=clamp(gap*1.38,-1,1)*clamp(p.speed/CRUISE);
+ p.lean+=(bend-p.lean)*Math.min(1,dt*9);
+ if(p.arm<.01)p.face+=delta(p.heading,p.face)*Math.min(1,dt*10);
+}
+function bounce(p,nx,nz){
+ const dp=sin(p.heading)*nx+cos(p.heading)*nz;
+ if(dp<0)p.heading=Math.atan2(sin(p.heading)-2*dp*nx,cos(p.heading)-2*dp*nz);
+}
+function burst(g,p,shed=p.mass*.87){
+ const excess=p.mass;
+ p.mass-=shed;
+ if(shed<.004)return 0;
+ const n=8+Math.floor(excess*4.7),start=p.heading+.07;
+ for(let i=0;i<n;i++){
+  const a=start+i*TAU/n,dx=sin(a),dz=cos(a),v=10+excess*1.08+1.3*cos(i*7);
+  g.balls.push({x:p.x+dx*.5,y:p.y+1.06+.09*excess,z:p.z+dz*.5,
+   vx:dx*v,vz:dz*v,vy:4.4+.5*sin(i*5),age:0,owner:p,shard:true,
+   snow:shed/n,r:.19+.023*excess,power:null})
+ }
+ return n
+}
+// Wrapped gifts are always rewards. The red hazards have no ribbons.
+function present(g,p,o){
+ if(p.i)return;
+ const full=level(p)===5;
+ o.down=24;g.gifts++;p.points+=5;
+ grow(g,p,1);
+ g.visual('reward',o.x,elevation(o.x,o.z)+.55,o.z);
+ g.sound('gift');message(g,full?'Gift!   +5 pts   ·   Max snow':'Gift!   +5 pts   ·   +1 level',1.65)
+}
+function lamp(g,p,o){
+ // Keep the first four lamps available while the player learns the controls.
+ if(p.i&&abs(o.x)<7&&abs(o.z)<11)return;
+ o.down=24;p.lampsTaken++;p.points+=2;
+ grow(g,p,.24);
+ p.lamps=Math.min(p.lamps+1,1+Math.floor((level(p)-1)/2));
+ if(closeTo(g,p.x,p.z))g.visual('light',o.x,elevation(o.x,o.z)+1.4,o.z);
+ if(!p.i){
+  g.sound('lamp');
+  message(g,'Lamp collected!   +2 pts',1.38)
+ }
+}
+function shedLamps(g,p){
+ if(p.lamps&&closeTo(g,p.x,p.z))g.visual('lamps',p.x,p.y+sizeOf(p),p.z,p.lamps);
+ p.lamps=0
+}
+function solid(o){return o.k<=3||o.k===7||o.k===10}
+function crash(g,p,o,nx,nz){
+ const heavy=solid(o),before=level(p),canBreak=before>=o.need;
+ if(!canBreak||p.crash>0||p.speed<2.7)bounce(p,nx,nz);
+ if(p.crash>0||p.speed<2.7)return;
+ if(!canBreak&&(!heavy||before===1)){
+  if(!p.i){message(g,'Level '+o.need+' to smash',1);g.sound('bounce')}
+  return
+ }
+ const strength=p.mass;
+ // Hard impacts lose exactly one level, even at the snow cap. Lighter
+ // obstacles only knock loose some progress within the current level.
+ const remaining=heavy&&before>1?before-2+Math.min(.72,strength-(before-1)):
+                 (before-1)+.35*(strength-(before-1));
+ if(canBreak){
+  o.down=29;o.frost=o.thaw=o.tremor=0;p.breaks++;
+  if(closeTo(g,o.x,o.z))g.visual('break',o.x,elevation(o.x,o.z)+.6,o.z,o.k)
+ }
+ p.crash=heavy?.65:.26;
+ if(heavy){shedLamps(g,p);launch(p,canBreak?6.8:5.4)}
+ else launch(p,3.6);
+ const count=burst(g,p,Math.max(0,strength-remaining));
+ if(!p.i){
+  g.sound(canBreak?'crash':'bounce',strength);
+  if(heavy&&before>1){
+   g.visual('lost',p.x,p.y+headY(p)+1.8,p.z);
+   message(g,(canBreak?'Smash!':'Bonk!')+'   −1 level   ·   '+count+' fragments',1.55)
+  }else if(count)message(g,'Snowburst!   '+count+' pieces',1)
+ }
+}
+function tag(g,p,s){
+ const owner=s.owner;if(p===owner||p.boost>0)return;
+ const pts=s.shard?3:1;
+ owner.points+=pts;owner.chain++;p.hit=.15;
+ grow(g,p,s.snow);
+ if(closeTo(g,p.x,p.z))g.visual('bonk',p.x,p.y+headY(p),p.z,p.i);
+ if(!owner.i){
+  if(s.shard)g.spray++;else g.tags++;
+  g.visual('score',p.x,p.y+headY(p)+1.2,p.z,pts);
+  g.sound(s.shard?'pop':'tag')
+ }
+ if(!p.i)g.sound('catch')
+}
+function throwAt(g,p,q,manual=false){
+ if(p.cool>0||p.boost>0)return false;
+ const player=!p.i, scenery=q.k!==undefined;
+ if(scenery&&!canPack(q))return false;
+ const speed=player?(p.power==='turbo'?35:28):18;
+ const x=p.x,z=p.z,y=p.y+headY(p)*.85;
+ const t=clamp(distance(q,p)/speed,.12,1.35),lead=manual?0:player?.75:.43;
+ const tx=q.x+(q.vx||0)*t*lead+(player?0:Math.random()*2-1);
+ const tz=q.z+(q.vz||0)*t*lead+(player?0:Math.random()*2-1);
+ const flight=clamp(hypot(tx-x,tz-z)/speed,.12,1.36);
+ const atTarget=elevation(tx,tz);
+ const inAir=manual||scenery?0:Math.max(0,clearance(q)+q.vy*flight-8.5*flight*flight);
+ const ty=atTarget+(scenery?Math.min(4.8,heightOf(q)*.61):manual?.05:headY(q)*.7+inAir);
+ const vx=(tx-x)/flight,vz=(tz-z)/flight,vy=(ty-y+6.5*flight*flight)/flight;
+ const snow=(.28+.045*p.mass)*(p.power==='thunder'?1.5:1);
+ const r=(p.power==='thunder'?.54:.235)*(.95+.125*p.mass);
+ g.balls.push({x,y,z,vx,vy,vz,age:0,owner:p,power:p.power,r,snow});
+ p.cool=player?(p.power==='turbo'?TURBO_DELAY:BASE_DELAY):1.3+Math.random()*.8;
+ p.face=Math.atan2(vx,vz);p.armSpan=player?p.cool:.32;p.arm=p.armSpan;
+ if(player)g.sound(p.power||'toss');
+ return true
+}
+
+function think(g,p,dt){
+ p.wait-=dt;
+ const me=g.people[0],dist=distance(me,p);
+ // Two roaming contenders keep up with the player. Others patrol the towns.
+ if(p.wait<0||hypot(p.tx-p.x,p.tz-p.z)<1.45){
+  const a=Math.random()*TAU,r=6+11*Math.random();
+  const goal=(dist<24||p.i<=2)?me:zones[(p.i+Math.floor(g.time/42))%5];
+  p.tx=clamp(goal.x+sin(a)*r,-101,101);p.tz=clamp(goal.z+cos(a)*r,-83,83);
+  p.wait=1.3+Math.random()*2.3
+ }
+ steer(p,dt,p.tx-p.x,p.tz-p.z);
+ if(!p.cool){
+  let target=null,best=20;
+  for(const other of g.people){
+   if(other===p)continue;
+   const d=distance(other,p);
+   if(d<best){best=d;target=other}
+  }
+  if(target)throwAt(g,p,target);
+ }
+}
+function ram(g,p){
+ const r=radius(p);
+ if(abs(p.x)+r>BOUND_X){
+  const d=Math.sign(p.x);p.x=d*(BOUND_X-r);bounce(p,-d,0)
+ }
+ if(abs(p.z)+r>BOUND_Z){
+  const d=Math.sign(p.z);p.z=d*(BOUND_Z-r);bounce(p,0,-d)
+ }
+ for(const o of g.world){
+  if(o.down||abs(o.x-p.x)>o.r+r||abs(o.z-p.z)>o.r+r)continue;
+  const d=distance(o,p);if(d>=o.r+radius(p))continue;
+  const feet=clearance(p);
+  if(o.k===9){if(feet<1.45)present(g,p,o);continue}
+  if(o.k===11){if(feet<2.5)lamp(g,p,o);continue}
+  const obstacleHeight=heightOf(o);
+  if(feet>.25&&p.y>elevation(o.x,o.z)+obstacleHeight)continue;
+  const nx=d?(p.x-o.x)/d:1,nz=d?(p.z-o.z)/d:0;
+  crash(g,p,o,nx,nz);
+  if(!o.down){p.x=o.x+nx*(radius(p)+o.r+.025);p.z=o.z+nz*(radius(p)+o.r+.025)}
+ }
+}
+// Collision heights are independent of the camera. Gift boxes and lamps
+// stay available to collect, even when a shot crosses their footprint.
+const objectHeights=[5.5,5.5,13,8.5,3.9,5.2,3.1,5.5,2.7,0,4,0];
+function heightOf(o){return objectHeights[o.k]*(o.w?o.w/props[o.k][0]:1)}
+function canPack(o){return !o.down&&o.k!==9&&o.k!==11}
+function sceneryHit(g,s){
+ if(s.shard)return null;
+ for(const o of g.world){
+  const reach=o.r+s.r;
+  if(!canPack(o)||abs(o.x-s.x)>reach||abs(o.z-s.z)>reach)continue;
+  if((o.x-s.x)**2+(o.z-s.z)**2>reach*reach)continue;
+  const y=elevation(o.x,o.z);
+  if(s.y+s.r>=y&&s.y-s.r<=y+heightOf(o))return o
+ }
+ return null
+}
+function packSnow(g,o,s){
+ const player=s.owner,nearby=closeTo(g,o.x,o.z,38);
+ const floor=elevation(o.x,o.z);
+ const top=floor+Math.min(5.4,heightOf(o)*.7);
+ o.tremor=.16;
+ if(o.thaw>0)return;
+ const first=!o.frost;
+ o.frost=Math.min(3,(o.frost||0)+(s.power==='thunder'?3:1));
+ o.melt=8;
+ if(first){
+  player.points++;
+  if(!player.i)g.visual('score',o.x,top+1.25,o.z,1)
+ }
+ if(!player.i)g.sound('pack',o.frost);
+ if(o.frost<3)return;
+ // A short rest between releases makes sweeping different targets worthwhile.
+ o.frost=0;o.thaw=6;o.tremor=.36;
+ player.points+=3;
+ if(!player.i){
+  g.snowfalls++;g.sound('avalanche');
+  g.visual('avalanche',o.x,top,o.z);
+ }else if(nearby)g.visual('flurry',o.x,top,o.z);
+ const n=solid(o)?18:12;
+ const origin=Math.atan2(s.vx,s.vz);
+ for(let i=0;i<n;i++){
+  const a=origin+TAU*i/n,dx=sin(a),dz=cos(a),v=8.8+1.5*sin(i*8);
+  g.balls.push({x:o.x+dx*o.r*.8,z:o.z+dz*o.r*.8,y:top,
+   vx:dx*v,vz:dz*v,vy:1.75+sin(i*3.4),age:0,owner:player,
+   snow:.11,r:.28,shard:true,power:null})
+ }
+}
+function leavePowder(g,s){
+ if(s.owner.i||s.shard||abs(s.x)>BOUND_X||abs(s.z)>BOUND_Z)return;
+ const last=g.patches.find(a=>distance(a,s)<.82);
+ if(last){last.t=g.time;last.r=Math.min(1.28,last.r+.15);return}
+ g.patches.push({x:s.x,z:s.z,t:g.time,r:.78});
+ if(g.patches.length>48)g.patches.shift()
+}
+function collectPowder(g){
+ for(let j=g.patches.length-1;j>=0;j--){
+  const a=g.patches[j];
+  if(g.time-a.t>7){g.patches.splice(j,1);continue}
+  for(const p of g.people){
+   if(p.air||p.mass>=MAX_SNOW||distance(a,p)>radius(p)+a.r*.8)continue;
+   grow(g,p,.19*a.r);
+   if(closeTo(g,a.x,a.z))g.visual('puff',a.x,elevation(a.x,a.z)+.13,a.z);
+   g.patches.splice(j,1);break
+  }
+ }
+}
+function updateBalls(g,dt){
+ for(let i=g.balls.length-1;i>=0;i--){
+  const s=g.balls[i];
+  s.x+=s.vx*dt;s.y+=s.vy*dt-6.5*dt*dt;s.z+=s.vz*dt;s.vy-=13*dt;s.age+=dt;
+  let hit=null;
+  for(const p of g.people){
+   if(p===s.owner||p.boost>0)continue;
+   if(distance(p,s)<radius(p)+s.r&&s.y>p.y-s.r&&s.y<p.y+headY(p)+scaleOf(p)*.73+s.r){
+    hit=p;break
+   }
+  }
+  const o=hit?null:sceneryHit(g,s);
+  const landed=s.y<elevation(s.x,s.z)+.08;
+  if(hit||o||landed||abs(s.x)>BOUND_X+2||abs(s.z)>BOUND_Z+2||s.age>2.3){
+   if(o)packSnow(g,o,s);
+   else if(landed&&!hit)leavePowder(g,s);
+   if(s.power==='thunder'){
+    for(const q of g.people)if(q===hit||Math.hypot(q.x-s.x,q.z-s.z,Math.max(0,q.y-s.y))<3.6)tag(g,q,s);
+    g.visual('wave',s.x,.1,s.z,'thunder');g.sound('boom')
+   }else if(hit)tag(g,hit,s);
+   if(!s.shard&&closeTo(g,s.x,s.z))g.visual('puff',s.x,Math.max(0,s.y),s.z,s.owner.i);
+   g.balls.splice(i,1)
+  }
+ }
+}
+function runStart(g){
+ const p=g.people[0],sign=g.number%2?-1:1,b=basis(g.yaw),line=.18*sign;
+ // Cross in front of a moving skater. Lock the warning line when the bells
+ // start so a change of direction can still evade the entire pass.
+ const n={x:clamp(p.x+clamp(p.vx*2.9,-46,46),-BOUND_X+6,BOUND_X-6),
+          z:clamp(p.z+clamp(p.vz*2.9,-46,46),-BOUND_Z+6,BOUND_Z-6)};
+ const drops=[];
+ for(let i=-8;i<=8;i++){
+  const s=2.62*i,q=local(n,b,s,s*line);
+  if(abs(q.x)>BOUND_X-1||abs(q.z)>BOUND_Z-1)continue;
+  drops.push({...q,s,release:2.37+sign*s/17,fall:1.04,done:false})
+ }
+ const valid=drops.filter(q=>q.s!==0&&!g.world.some(o=>!o.down&&distance(q,o)<o.r+1.2));
+ const good=(valid.length?valid:drops).slice().sort((a,b)=>abs(a.s-sign*5.24)-abs(b.s-sign*5.24))[0];
+ good.power=g.number%2?'thunder':'turbo';
+ // Reserve a landing zone for every present, including any still on
+ // the ground from the last pass. Never paint danger over a reward.
+ const safe=[good,...g.pickups,...g.world.filter(o=>o.k===9&&!o.down)];
+ for(let i=drops.length-1;i>=0;i--){
+  if(drops[i]!==good&&safe.some(gift=>distance(gift,drops[i])<3.75))drops.splice(i,1)
+ }
+ const altitude=Math.max(...drops.map(d=>elevation(d.x,d.z)),elevation(p.x,p.z)-1);
+
+ g.run={n,sign,line,b,drops,altitude,t:0,beat:-1,tagged:false};
+ g.number++;g.next=g.time+13;g.sound('bells')
+}
+function planePos(r,t){
+ const s=(t-2.37)*17*r.sign;
+ return {...local(r.n,r.b,s,3.9+s*r.line),s,y:r.altitude+7.2+.48*cos(t*3.1)+s*s*.0016}
+}
+function parcelPos(r,d){
+ const a=planePos(r,d.release),t=clamp((r.t-d.release)/d.fall);
+ return {x:a.x+(d.x-a.x)*t,z:a.z+(d.z-a.z)*t,y:a.y*(1-t*t)+(elevation(d.x,d.z)+.20)*t*t}
+}
+function sleigh(g,dt){
+ if(g.time>=g.next&&(g.free||g.time<DURATION-5)&&!g.run)runStart(g);
+ const r=g.run,player=g.people[0];
+ if(r){
+  r.t+=dt;const beat=Math.floor(r.t*3.4);
+  if(beat!==r.beat&&beat<12){r.beat=beat;g.sound('jingle',beat)}
+  for(const d of r.drops){
+   if(d.done||r.t<d.release+d.fall)continue;
+   d.done=true;
+   if(d.power){
+    g.pickups.push({x:d.x,z:d.z,power:d.power,age:0});
+    g.sound('land');g.visual('land',d.x,elevation(d.x,d.z)+.15,d.z,d.power);continue
+   }
+   g.visual('coal',d.x,elevation(d.x,d.z)+.25,d.z);if(closeTo(g,d.x,d.z,24))g.sound('parcel');
+   for(const p of g.people){
+    if(distance(p,d)>1.5+radius(p)*.62||p.boost||p.crash||clearance(p)>1.4)continue;
+    shedLamps(g,p);p.mass*=.34;launch(p,8.5);p.crash=.46;p.speed=16.5;
+    p.heading=Math.atan2(p.x-d.x,p.z-d.z-.01);
+    if(!p.i){g.sound('ouch');g.visual('hit');r.tagged=true;message(g,'Sleigh hit!   Snow scattered',1.1)}
+   }
+  }
+  if(r.t>5){if(!r.tagged){g.evaded++;g.sound('clear')}g.run=null}
+ }
+ for(let i=g.pickups.length-1;i>=0;i--){
+  const drop=g.pickups[i];drop.age+=dt;
+  if(distance(drop,player)<radius(player)+1.3&&clearance(player)<1.6){
+   player.power=drop.power;player.active=POWER_TIME;player.cool=0;
+   grow(g,player,1.55);g.collected++;
+   g.sound('pickup',player.power);g.visual('reward',drop.x,elevation(drop.x,drop.z)+.6,drop.z);
+   g.visual('power',player.x,player.y+.25,player.z,player.power);
+   message(g,'Gift!   '+powers[player.power].title+'   ·   +snow',1.55);
+   g.pickups.splice(i,1)
+  }else if(drop.age>15)g.pickups.splice(i,1)
+ }
+}
+function step(g,dt,input){
+ g.time+=dt;
+ const me=g.people[0];
+ for(const o of g.world){
+  if(o.tremor>0)o.tremor=Math.max(0,o.tremor-dt);
+  if(o.thaw>0)o.thaw=Math.max(0,o.thaw-dt);
+  if(o.frost&&(o.melt-=dt)<=0)o.frost=0;
+  if(!o.down)continue;
+  o.down=Math.max(0,o.down-dt);
+  if(!o.down&&(g.people.some(q=>distance(q,o)<o.r+radius(q)+1.5)||
+     (o.k===9&&g.run?.drops.some(d=>!d.done&&distance(d,o)<3.75))))o.down=2
+ }
+ for(const p of g.people){
+  for(const key of ['boost','dash','arm','hit','cool','crash','active','skid','jumpLock'])p[key]=p[key]<=dt+1e-9?0:p[key]-dt;
+  if(p.power&&!p.active){p.power=null;if(!p.i)g.sound('fade')}
+  if(p.i)think(g,p,dt);else steer(p,dt,input.x,input.z,input.brake,input.turn);
+  p.x+=dt*p.vx;p.z+=dt*p.vz;vertical(g,p,dt);
+  const len=dt*p.speed;
+  p.roll+=len;p.wobble=.028*sin(g.time*5+p.i);
+  if(!p.air&&!p.ice&&len>0)grow(g,p,len*.053);
+  if(!p.air&&p.skid<=0&&len>0&&closeTo(g,p.x,p.z,39)){
+   p.skid=.059;
+   g.tracks.push({x:p.x,z:p.z,r:sizeOf(p),ice:p.ice,t:g.time,i:p.i})
+  }
+ }
+ for(let i=1;i<g.people.length;i++)for(let j=0;j<i;j++){
+  const a=g.people[i],p=g.people[j],d=distance(a,p)||.01,diff=radius(a)+radius(p)-d;
+  if(diff<=0||a.y>p.y+headY(p)||p.y>a.y+headY(a))continue;
+  const nx=(a.x-p.x)/d,nz=(a.z-p.z)/d;
+  const f=(1+p.mass)/(2+a.mass+p.mass);
+  a.x+=nx*diff*f;a.z+=nz*diff*f;p.x-=nx*diff*(1-f);p.z-=nz*diff*(1-f);
+  if(a.mass<=p.mass+.3)bounce(a,nx,nz);
+  if(p.mass<=a.mass+.3)bounce(p,-nx,-nz)
+ }
+ for(const p of g.people){
+  ram(g,p);
+  const floor=elevation(p.x,p.z);
+  if(!p.air||p.y<floor)p.y=floor
+ }
+ for(const s of g.stars){
+  if(!s.taken&&distance(me,s)<radius(me)+1.42){
+   s.taken=true;g.found++;me.points+=15;grow(g,me,.85);
+   message(g,g.found===5?'All five stars!   +15':s.name+'   +15',2.4);
+   g.visual('power',s.x,elevation(s.x,s.z)+1,s.z,'star');g.sound('star')
+  }
+ }
+ while(g.tracks.length&&g.time-g.tracks[0].t>2.6)g.tracks.shift();
+ collectPowder(g);updateBalls(g,dt);sleigh(g,dt);follow(g,dt)
+}
+if(typeof module!=='undefined')module.exports={BOUND_X,BOUND_Z,basis,delta,local,roads,follow,newRound,step,runStart,throwAt,dash,steer,turnRate,tag,burst,crash,level,scaleOf,frozen,parcelPos,planePos,updateBalls,grow,accelerate,CRUISE,DURATION,elevation,clearance,jumps,solid,canPack,heightOf};
