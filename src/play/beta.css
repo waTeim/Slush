@@ -1,0 +1,41 @@
+/* Beta menus only. The playing surface and controls are unchanged. */
+:root{--village:url(market.png)}
+#game:not([data-mode=help]):not([data-mode=paused]) .betaIntro{display:none}
+.betaLinks{display:flex;gap:clamp(14px,1.65vw,28px);align-items:center;flex-wrap:wrap}
+.betaLinks button,#panelFeedback{font:800 1rem/1.4 Arial,sans-serif;padding:6px 0;margin-top:16px;text-decoration:underline;text-underline-offset:4px;text-shadow:0 2px 5px #000}
+.feedbackLink{color:var(--aqua)}
+#shareGame{color:#fff3c5}
+.betaLinks button:hover,#panelFeedback:hover{color:#ffdb40}
+#panelFeedback{margin:0 0 5px}
+#game:not([data-mode=paused]):not([data-mode=end]) #panelFeedback{display:none}
+#feedback{box-sizing:border-box;color:white;position:fixed;max-height:calc(100dvh - 22px);width:min(448px,94vw);padding:clamp(20px,3.5vh,32px);background:radial-gradient(ellipse at top left,#18396a,#0a142f 60%);border:1px solid #84eaff87;border-radius:18px;box-shadow:0 20px 80px #0009;touch-action:pan-y;overflow:auto;overscroll-behavior:contain}
+#feedback::backdrop{background:#02081bbd;backdrop-filter:blur(5px)}
+#feedback h2{font-size:clamp(1.72rem,4.7vh,2.35rem);margin:14px 0 20px}
+#feedback .kicker{font-size:.8rem;max-width:91%}
+#feedback .fbClose{position:absolute;right:12px;top:10px;font:500 28px/36px Arial;width:36px;border-radius:50%;background:#294574;color:#fff}
+#feedback fieldset{border:none;padding:0;margin:0}
+#feedback legend,#report>label{display:block;margin-bottom:7px;padding:0;font-weight:750;font-size:1rem}
+#report>label{margin-top:16px}
+#feedback .choices{display:flex;gap:9px}
+#feedback .choices label{position:relative;flex:1}
+.choices input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer;margin:0}
+.choices span{display:block;border:1px solid #7c9ac2;border-radius:8px;padding:10px 0;text-align:center;background:#102042}
+.choices input:checked+span{background:var(--aqua);border-color:var(--aqua);color:#04112a}
+.choices input:hover+span{border-color:white}
+.choices input:focus-visible+span,#feedback select:focus-visible,#feedback textarea:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#feedback select,#feedback textarea{font:500 1rem/1.4 Arial,sans-serif;resize:vertical;padding:11px 12px;background:#07152f;border:1px solid #7092c1;color:white;border-radius:8px;width:100%;user-select:text;-webkit-user-select:text;touch-action:auto}
+#feedback textarea{display:block;min-height:76px;max-height:32vh}
+#feedback textarea[hidden]{display:none}
+#feedback textarea::placeholder{color:#afc6e4}
+#feedback p{font-size:.93rem;color:#d2e5ff;font-weight:500}
+#fbStatus{font-size:.92rem;color:#ffe48e;line-height:1.32}
+#fbStatus:empty{display:none}
+#feedback .row{margin:17px 3px 9px;gap:12px}
+#feedback .row button{flex:auto;min-height:46px;padding:0 10px;font-size:1rem}
+#feedback :disabled{opacity:.6}
+#fbThanks .go{min-height:46px;font-size:1rem;margin:5px 0 9px}
+#fbText{margin-top:20px}
+#feedback .context{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-aspect-ratio:6/5){.betaLinks{justify-content:center}}
+@media(max-width:660px),(max-height:630px){#landing .betaLinks button{font-size:.88rem;margin-top:11px}.betaLinks{gap:10px 16px}}
+@media(max-width:365px){#landing .betaLinks{gap:7px}#landing .betaLinks button{font-size:.8rem}}

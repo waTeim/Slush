@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Script } from 'node:vm';
 import { bundle } from '../scripts/build.mjs';
-import sim from '../src/simulation.js';
+import sim from '../src/play/physics.js';
 
 test('the offline page embeds the same scripts and artwork as the development page', () => {
   const page = bundle();
   const read = path => readFileSync(new URL('../' + path, import.meta.url));
   const dev = read('index.html').toString();
   assert.doesNotMatch(page, /<(?:script|img|link)\b[^>]*\b(?:src|href)="(?!data:)/);
-  for (const [, path] of dev.matchAll(/src="(assets\/[^"]+)"/g)) {
+  for (const [, path] of dev.matchAll(/src="(src\/play\/[^"]+\.png)"/g)) {
     assert.ok(page.includes(read(path).toString('base64')), path);
   }
   for (const [, path] of dev.matchAll(/<script src="([^"]+)"/g)) {
@@ -18,7 +18,7 @@ test('the offline page embeds the same scripts and artwork as the development pa
     new Script(code, { filename: path });
     assert.ok(page.includes(code), path);
   }
-  assert.ok(page.includes(read('src/styles.css').toString()));
+  assert.ok(page.includes(read('src/play/game.css').toString()));
   for (const [, code] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
     new Script(code, { filename: 'Slush-EXE.html' });
   }

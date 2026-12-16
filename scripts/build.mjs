@@ -7,7 +7,7 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 
 export function bundle() {
   const html = read('index.html');
-  const scripts = [...html.matchAll(/<script src="(src\/[\w.-]+\.js)"><\/script>/g)];
+  const scripts = [...html.matchAll(/<script src="(src\/play\/[\w.-]+\.js)"><\/script>/g)];
   const tags = scripts.map(match => match[0]).join('\n');
   if (!scripts.length || !html.includes(tags)) {
     throw new Error('Expected consecutive game scripts in index.html');
@@ -15,9 +15,9 @@ export function bundle() {
 
   const code = scripts.map(([, path]) => read(path)).join('\n;\n');
   const result = html
-    .replace(/<link rel="stylesheet" href="(src\/[\w.-]+\.css)">/g,
+    .replace(/<link rel="stylesheet" href="(src\/play\/[\w.-]+\.css)">/g,
       (_, path) => '<style>' + read(path) + '</style>')
-    .replace(/src="(assets\/[\w.-]+\.png)"/g, (_, path) => {
+    .replace(/src="(src\/play\/[\w.-]+\.png)"/g, (_, path) => {
       const bytes = readFileSync(new URL(path, root));
       return 'src="data:image/png;base64,' + bytes.toString('base64') + '"';
     })

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: slush-feedback
+  labels:
+    app.kubernetes.io/name: slush
+spec:
+  accessModes: [ReadWriteOnce]
+  # storageClassName: default
+  resources:
+    requests:
+      storage: 1Gi

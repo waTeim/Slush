@@ -1,4 +1,10 @@
-.DS_Store
+/local.mk
+/data/
+/bin/
 /dist/
+.DS_Store
+.env*
+*.pem
+*.key
 /node_modules/
 *.bundle

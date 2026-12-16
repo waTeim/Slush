@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#091533">
 <title>SLUSH.EXE v6 — Winter Wonderland Mayhem</title>
 
-<link rel="stylesheet" href="src/styles.css">
+<link rel="stylesheet" href="src/play/game.css">
 </head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -19,7 +19,7 @@
 </svg>
 <main id="game" data-mode="title">
  <canvas id="arena" aria-label="Starfall Village, snowball chase"></canvas>
- <div id="cover"><img src="assets/cover.png" alt="Slush.exe — Winter Wonderland Mayhem. A grinning cyberpunk snowman careens across a frozen Christmas market."></div>
+ <div id="cover"><img src="src/play/cover.png" alt="Slush.exe — Winter Wonderland Mayhem. A grinning cyberpunk snowman careens across a frozen Christmas market."></div>
  <canvas id="snow" aria-hidden="true"></canvas>
  <div id="tools">
   <button class="square" id="audio" aria-label="Mute sound" title="Sound (M)"><svg><use id="audioIcon" href="#sound"/></svg></button>
@@ -62,11 +62,11 @@
  </div>
  <div id="announce" class="sr" aria-live="polite"></div>
 </main>
-<img style="display:none" id="marketAsset" alt="" src="assets/market.png"><img style="display:none" id="villageAsset" alt="" src="assets/village.png">
+<img style="display:none" id="marketAsset" alt="" src="src/play/market.png"><img style="display:none" id="villageAsset" alt="" src="src/play/village.png">
 <script>document.documentElement.style.setProperty("--village","url("+document.getElementById("marketAsset").src+")");</script>
-<script src="src/simulation.js"></script>
-<script src="src/renderer.js"></script>
-<script src="src/terrain.js"></script>
-<script src="src/main.js"></script>
+<script src="src/play/physics.js"></script>
+<script src="src/play/render.js"></script>
+<script src="src/play/valley.js"></script>
+<script src="src/play/game.js"></script>
 </body>
 </html>

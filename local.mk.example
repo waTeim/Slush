@@ -1,0 +1,14 @@
+# Copy to local.mk and enter the registry path your cluster can pull from.
+REGISTRY = registry.example.com/games
+TAG = 6.0-beta.1
+PLATFORM = linux/amd64
+# CONTEXT = my-context
+# NAMESPACE = my-namespace
+# STORAGE_CLASS = my-storage-class
+# PULL_SECRET = my-registry-secret
+
+# Set GAME_HOST to render an HTTPS Ingress in addition to the ClusterIP.
+# GAME_HOST = slush.example.com
+# INGRESS_CLASS = nginx
+# TLS_SECRET = slush-tls
+# CLUSTER_ISSUER = my-cluster-issuer

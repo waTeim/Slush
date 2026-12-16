@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLUSH.EXE · Playtest inbox</title>
+<link rel="stylesheet" href="/inbox.css">
+</head>
+<body>
+<main>
+ <header><div class="brand">SLUSH.EXE <span>/ V6 BETA</span></div><a href="/inbox">Refresh</a></header>
+ <h1>Playtest inbox</h1>
+ <div class="stats">
+  <p><b>{{.Total}}</b> {{if eq .Total 1}}Response{{else}}Responses{{end}}</p>
+  <p><b>{{if .Votes}}{{.Yes}} / {{.Votes}}{{else}}—{{end}}</b> Would play again</p>
+  <p><b>{{.Bugs}}</b> {{if eq .Bugs 1}}Bug report{{else}}Bug reports{{end}}</p>
+ </div>
+ <div class="toolbar">Newest first · Eastern time</div>
+ {{range .Rows}}
+ <article>
+  <div class="labels"><strong>{{if .Topic}}{{.Topic}}{{else}}General{{end}}</strong><span>{{.Mode}}</span><time>{{date .Received}}</time></div>
+  {{if .Note}}<p>{{.Note}}</p>{{end}}
+  <footer>{{if .Replay}}<span>Play again? <b>{{.Replay}}</b></span>{{end}}<span>Build {{.Build}}</span></footer>
+ </article>
+ {{else}}
+ <section class="empty">
+  {{if .Total}}<h2>No more responses</h2><p><a href="/inbox">See the latest notes</a></p>
+  {{else}}<h2>Ready for the first ride</h2><p>When players choose Give feedback, their notes will appear here.</p>{{end}}
+ </section>
+ {{end}}
+ <nav>{{if .Newer}}<a href="?page={{.Newer}}">Newer</a>{{end}}{{if .Older}}<a href="?page={{.Older}}">Older</a>{{end}}</nav>
+</main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: slush
+  labels:
+    app.kubernetes.io/name: slush
+  # annotations: {cert-manager.io/cluster-issuer: example-issuer}
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - slush.example.com
+      secretName: slush-tls
+  rules:
+    - host: slush.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: slush
+                port:
+                  name: http

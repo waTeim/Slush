@@ -1,0 +1,17 @@
+**
+!go.mod
+!server/
+!server/*.go
+!server/inbox.css
+!server/inbox.html
+server/*_test.go
+!src/
+!src/index.html
+!src/favicon.svg
+!src/play/
+!src/play/*.js
+!src/play/*.css
+!src/play/*.png
+!src/play/*.ogg
+!src/play/*.webp
+!src/play/*.svg
