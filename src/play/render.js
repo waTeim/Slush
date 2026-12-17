@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id),arena=$('arena'),ctx=arena.getContext('2
 const snow=$('snow'),air=snow.getContext('2d'),cover=$('cover'),bg=new Image(),atlas=new Image();
 atlas.src=document.getElementById('villageAsset').src;
 bg.src=document.getElementById('marketAsset').src;
-let W=1,H=1,F=1,pixel=1,cam={},look={},floorY,clock=0,zlist=[],fx=[],splat=0,ringTime=0,markTime=0;
+let W=1,H=1,F=1,pixel=1,cam={},clock=0,zlist=[],fx=[],splat=0,markTime=0;
 const ink='#101735',deep='#304478',gold='#ffcf45',white='#fff8eb';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const snowflakes=Array.from({length:175},()=>[Math.random(),Math.random(),Math.random(),Math.random()*TAU]);
@@ -14,7 +14,7 @@ function resize(){
  for(const c of [arena,snow]){c.width=W*pixel;c.height=H*pixel;let o=c.getContext('2d');o.setTransform(pixel,0,0,pixel,0,0);o.lineJoin=o.lineCap='round'}
  F=Math.min(H/36,Math.max(H/50,W/40));
 }
-resize();addEventListener('resize',resize);
+resize();
 function flakes(t,menu=false){
  air.clearRect(0,0,W,H);if(reduce)return;
  for(let i=0;i<(menu?158:82);i++){
@@ -703,7 +703,7 @@ function effect(kind,x,y,z,val){
  }
  if(kind==='landing'||kind==='launch')waves.push({x,z,c:'#b9fafa',age:0,rad:3.1});
  if(['wave','power','land','bounce'].includes(kind)){
-  waves.push({x,z,c:kind==='land'?'#fff361':val==='star'?gold:powers[val].color,age:0,rad:kind==='wave'?3.6:2.6});
+  waves.push({x,z,c:kind==='land'?'#fff361':val==='star'?gold:powers[val].color,age:0,rad:val==='ultra'?ULTRA_RADIUS:kind==='wave'?3.6:2.6});
   if(kind==='wave')return;
  }
 
@@ -856,70 +856,12 @@ function drawScene(g,pointer){
   dot(x,y,9,'#ffffff33',ink,4);dot(x,y,9,null,markTime?'#ffe445':'#fff',2);
   dot(x,y,2.1,ink);
   const dir=pointerDirection(me,pointer);
-  if(shotHeld||!drive){
-   const col=g.aim?'#ffdf38':'#d4ffff';
-   for(let i=0;i<4;i++){
-    const a=i*TAU/4;
-    line(x+12*sin(a),y+12*cos(a),x+17*sin(a),y+17*cos(a),ink,4);
-    line(x+12*sin(a),y+12*cos(a),x+17*sin(a),y+17*cos(a),col,2)
-   }
-  }else if(!dir.coasting){
+  if(drive&&!dir.coasting){
    const a=dir.brake?Math.PI*.5:Math.atan2(-Math.max(1,dir.z),dir.turn*W*.38);
    ctx.save();ctx.translate(x,y);ctx.rotate(a);
    shape([12,-6,22,0,12,6],'#64fffb',ink,1.65);ctx.restore()
   }else{dot(x,y,12,null,'#70fff9',2)}
  }
-}
-// Aimed throws only snap to a silhouette under the pointer. Assisted
-// throws keep the old rival preference and can find nearby scenery too.
-function aim(g,m,assist=false){
- const me=g.people[0];
- let rival=null,rivalScore=Infinity,propTarget=null,propScore=Infinity;
- for(let i=1;i<g.people.length;i++){
-  const p=g.people[i],d=distance(me,p);
-  if(d>32)continue;
-  const q=pose(p.x,p.y+headY(p)*.8,p.z);
-  if(q.d<4.25||q.y>ridgeLine(q)||q.x<-8||q.x>W+8||q.y<-12||q.y>H+12)continue;
-  const offset=m.active?hypot(m.x-q.x,m.y-q.y):Infinity;
-  if(!assist&&offset>Math.max(17,q.k*(radius(p)+.46)))continue;
-  const score=m.active?offset+d*cam.k*.17:d;
-  if(score<rivalScore){rival=p;rivalScore=score}
- }
- if(rival)return rival;
- if(!assist&&!m.active)return null;
- for(const o of g.world){
-  if(!canPack(o)||assist&&o.thaw>0)continue;
-  const dx=o.x-me.x,dz=o.z-me.z,d=hypot(dx,dz);
-  if(d>36)continue;
-  const q=pose(o.x,elevation(o.x,o.z),o.z),w=o.w*q.k,h=w*heights[o.k];
-  if(q.d<cam.back*.52||q.x<0||q.x>W||q.y<0||q.y-h*.4>H)continue;
-  if(q.y-h*.6>ridgeLine(q)||(!assist&&m.y>ridgeLine(q)+4))continue;
-  if(q.d<cam.back&&abs(q.x-cam.mx)<w*.54+cam.k*(radius(me)+.65))continue;
-  let score;
-  if(assist){
-   const facing=(dx*sin(me.heading)+dz*cos(me.heading))/Math.max(1,d);
-   score=d-5*facing-(o.frost?10:0)
-  }else{
-   const up=(q.y-m.y)/h,side=abs(q.x-m.x)/w;
-   const taper=o.k===4||o.k===5||o.k===8?.35:.19;
-   if(up<-.09||up>.86||side>.45-taper*clamp((up-.47)*2.4))continue;
-   score=side+abs(up-.36)
-  }
-  if(score<propScore){propTarget=o;propScore=score}
- }
- return propTarget
-}
-function groundPoint(m){
- // Intersect the pointer ray with the first visible slope. When pointing
- // at the sky, send the throw downrange along that bearing.
- const side=(m.x-cam.mx)/cam.f,rise=(cam.horizon-m.y)/cam.f;
- const dx=cam.fx+side*cam.rx,dz=cam.fz+side*cam.rz;
- const x=cam.x-cam.fx*cam.back,z=cam.z-cam.fz*cam.back;
- const above=d=>cam.eye+rise*d-onGround(x+dx*d,z+dz*d,d);
- let hi=2,lo=1;
- while(hi<cam.back+40&&above(hi)>0){lo=hi;hi+=.55}
- for(let i=0;i<9;i++){const d=(lo+hi)*.5;if(above(d)>0)lo=d;else hi=d}
- return {x:x+dx*hi,z:z+dz*hi}
 }
 function drawMap(g,canvas,large){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
@@ -941,6 +883,20 @@ function drawMap(g,canvas,large){
   c.lineWidth=k*2;c.strokeStyle='#7affed';c.stroke();c.restore()
  }
  const me=g.people[0];
+ const wantGift=me.lamps===lampCapacity(me);
+ const next=nextPickup(g,me);
+ if(large)for(const o of g.world){
+  if(o.down||(o.k!==9&&o.k!==11))continue;
+  const x=X(o.x),y=Y(o.z);
+  if(o.k===9){
+   c.fillStyle=ink;c.fillRect(x-5*k,y-4*k,10*k,9*k);
+   c.fillStyle='#ff773e';c.fillRect(x-4*k,y-3*k,8*k,7*k);
+   c.fillRect(x-5*k,y-4*k,10*k,2*k);
+   c.fillStyle='#5bfff7';c.fillRect(x-k,y-5*k,2*k,9*k)
+  }else{
+   c.beginPath();c.arc(x,y,3.2*k,0,TAU);c.fillStyle='#ffe352';c.fill();c.strokeStyle=ink;c.lineWidth=k;c.stroke()
+  }
+ }
  // North stays fixed. Show the actual camera bearing as a wedge.
  const a=g.yaw-Math.PI/2,half=Math.atan(W/(2*cam.f));
  c.beginPath();c.moveTo(X(me.x),Y(me.z));
@@ -952,7 +908,14 @@ function drawMap(g,canvas,large){
   for(let i=0;i<10;i++){const a=i*Math.PI/5,r=(i%2?.48:1)*13*k;c.lineTo(x+sin(a)*r,y-cos(a)*r)}
   c.closePath();c.strokeStyle=ink;c.lineWidth=k*3;c.stroke();c.fillStyle=s.taken?'#4beace':'#ffe052';c.fill();
  }
- for(const a of g.pickups){c.fillStyle='#14ffee';c.fillRect(X(a.x)-k*5,Y(a.z)-k*5,10*k,10*k)}
+ for(const a of g.pickups){
+  c.fillStyle='#14ffee';c.fillRect(X(a.x)-k*5,Y(a.z)-k*5,10*k,10*k);
+ }
+ if(next){
+  c.beginPath();c.arc(X(next.x),Y(next.z),(large?7:10)*k,0,TAU);
+  c.strokeStyle=ink;c.lineWidth=k*(large?3:6);c.stroke();
+  c.strokeStyle=wantGift?'#ff8f52':'#ffdf51';c.lineWidth=k*(large?1.6:4);c.stroke()
+ }
  for(const p of [...g.people].reverse()){
   const x=X(p.x),y=Y(p.z);
   c.beginPath();c.arc(x,y,(p.i?4.1:8)*k,0,TAU);c.fillStyle=p.i?teams[p.i][3]:'white';c.fill();

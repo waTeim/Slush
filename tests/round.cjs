@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {BOUND_X,BOUND_Z,newRound,step,runStart,throwAt,parcelPos,planePos,dash,DURATION,level,elevation}=require('../src/play/physics.js');
+const {BOUND_X,BOUND_Z,newRound,step,runStart,throwAt,updateBalls,parcelPos,planePos,dash,DURATION,level,elevation}=require('../src/play/physics.js');
 let seed=218907;Math.random=()=>((seed=seed*16807%2147483647)/2147483647);
 const idle={x:0,z:0};
 function tick(g,n,move=idle){for(let i=0;i<n;i++)step(g,1/90,move)}
@@ -45,18 +45,17 @@ for(const power of [null,'turbo','thunder']){
  if(power){g.pickups.push({x:me.x,z:me.z,age:0,power});tick(g,1)}
  let shots=0;
  for(let i=0;i<180;i++){if(throwAt(g,me,{x:0,z:-16},true))shots++;tick(g,1)}
- assert.equal(shots,power==='turbo'?23:12);
+ assert.equal(shots,power==='turbo'?12:6);
  tick(g,360);assert.equal(me.power,null)
 }
 g=newRound();me=g.people[0];me.power='thunder';me.active=6;
 for(let i=1;i<3;i++){g.people[i].x=(i-1)*2;g.people[i].z=-6}
-throwAt(g,me,g.people[1]);tick(g,18);assert.equal(me.points,2);
+throwAt(g,me,g.people[1]);for(let i=0;i<18;i++)updateBalls(g,1/90);assert.equal(me.points,2);
 for(let j=0;j<6;j++){
  const free=j>=4;
  g=newRound(undefined,undefined,free);me=g.people[0];
  for(let i=0;i<90*(DURATION+(free?80:0));i++){
   const input={x:Math.cos(i/(175+j*16)),z:Math.sin(i/251)};
-  if(i%28===0)throwAt(g,me,g.people[1+i%6]);
   if(i%361===0)dash(g,input.x,input.z);
   step(g,1/90,input);
   for(const p of g.people){

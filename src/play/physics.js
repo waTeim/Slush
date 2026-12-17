@@ -2,8 +2,12 @@
 // Coordinates are metres. +Y is up and the camera initially looks toward +Z.
 const TAU=2*Math.PI, clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), {sin,cos,hypot,sqrt,abs}=Math;
 const BOUND_X=108, BOUND_Z=90, DURATION=150, MAX_SNOW=5, CRUISE=15.5, TURBO_SPEED=21, DASH_SPEED=25;
-const BASE_DELAY=15/90, TURBO_DELAY=8/90, POWER_TIME=6;
+const BASE_DELAY=30/90, TURBO_DELAY=16/90, POWER_TIME=6;
+const ULTRA_RADIUS=12, ULTRAS_PER_LAMP=9, PICKUP_ASSIST=.85;
+const PROJECTILE_LIMIT=300;
+const ULTRA_REWARD='+'+ULTRAS_PER_LAMP+' Ultras  ·  −1 lamp  ·  ';
 const powers={
+ ultra:{title:'Blizzard',color:'#ffdb42'},
  turbo:{title:'Overdrive',tip:'Rapid throws + wild drift',color:'#63fff7'},
  thunder:{title:'Thundersnow',tip:'Giant snowballs + shockwaves',color:'#ffb5ff'}
 };
@@ -115,6 +119,7 @@ function vertical(g,p,dt){
 function distance(a,b){return hypot(a.x-b.x,a.z-b.z)}
 function district(pos){return zones.reduce((a,b)=>distance(pos,a)<distance(pos,b)?a:b)}
 function level(p){return Math.min(5,1+Math.floor(p.mass))}
+function lampCapacity(p){return 1+Math.floor((level(p)-1)/2)}
 function scaleOf(p){return 1+.235*p.mass}
 function sizeOf(p){return .91*scaleOf(p)}
 function headY(p){return 2.04*scaleOf(p)}
@@ -129,7 +134,8 @@ function grow(g,p,amount){
  }
 }
 function body(i,x,z){
- return {i,x,z,vx:0,vz:0,y:elevation(x,z),vy:0,air:false,jumpLock:0,jumps:0,lamps:0,lampsTaken:0,mass:.24,points:0,hit:0,cool:i?2+i*.89:0,arm:0,dash:0,boost:0,
+ return {i,x,z,vx:0,vz:0,y:elevation(x,z),vy:0,air:false,jumpLock:0,jumps:0,lamps:0,lampsTaken:0,ultras:0,ultrasFired:0,armed:false,
+ mass:.24,points:0,hit:0,cool:0,arm:0,dash:0,boost:0,
  speed:0,lean:0,heading:0,crash:0,breaks:0,chain:0,ice:false,drift:0,skid:0,roll:0,wobble:0,wait:0,tx:x,tz:z,face:i?Math.PI:0,armSpan:.32,power:null,active:0};
 }
 function basis(yaw){return {rx:cos(yaw),rz:-sin(yaw),fx:sin(yaw),fz:cos(yaw)}}
@@ -268,25 +274,58 @@ function burst(g,p,shed=p.mass*.87){
  }
  return n
 }
-// Wrapped gifts are always rewards. The red hazards have no ribbons.
+// Leave the four starting lamps and the first gifts for the player.
+function availableTo(p,o){
+ if(!p.i)return true;
+ return o.k===11?abs(o.x)>=7||abs(o.z)>=11:o.k===9&&hypot(o.x,o.z)>=25
+}
+function nextPickup(g,p,range=Infinity){
+ const gift=p.lamps===lampCapacity(p);
+ let nearest=null;
+ for(const o of g.world){
+  if(o.down||o.k!==(gift?9:11)||!availableTo(p,o))continue;
+  const d=distance(p,o);
+  if(d<range){nearest=o;range=d}
+ }
+ if(gift&&!p.i)for(const drop of g.pickups){
+  const d=distance(p,drop);
+  if(d<range){nearest=drop;range=d}
+ }
+ return nearest
+}
+// Test the rack on arrival, before the gift's growth can unlock another slot.
+function craftUltra(p){
+ if(p.lamps<lampCapacity(p))return false;
+ p.lamps--;p.ultras+=ULTRAS_PER_LAMP;return true
+}
+function toggleReserve(g){
+ const p=g.people[0];
+ if(!p.ultras){
+  message(g,p.lamps===lampCapacity(p)?'Grab a gift for '+ULTRAS_PER_LAMP+' Ultras':'Fill your lamps, then grab a gift');
+  return
+ }
+ p.armed=!p.armed;
+ message(g,p.armed?'Ultra on  ·  Blizzard shots':'Ultra off  ·  Shots saved',1.2)
+}
 function present(g,p,o){
- if(p.i)return;
- const full=level(p)===5;
- o.down=24;g.gifts++;p.points+=5;
+ if(p.i&&p.lamps<lampCapacity(p))return;
+ const crafted=craftUltra(p),full=level(p)===5;
+ o.down=24;p.points+=5;
  grow(g,p,1);
+ if(p.i)return;
+ g.gifts++;
  g.visual('reward',o.x,elevation(o.x,o.z)+.55,o.z);
- g.sound('gift');message(g,full?'Gift!   +5 pts   ·   Max snow':'Gift!   +5 pts   ·   +1 level',1.65)
+ g.sound('gift');
+ message(g,crafted?ULTRA_REWARD+'+5 pts':full?'Gift!   +5 pts   ·   Max snow':'Gift!   +5 pts   ·   +1 level',1.65)
 }
 function lamp(g,p,o){
- // Keep the first four lamps available while the player learns the controls.
- if(p.i&&abs(o.x)<7&&abs(o.z)<11)return;
  o.down=24;p.lampsTaken++;p.points+=2;
  grow(g,p,.24);
- p.lamps=Math.min(p.lamps+1,1+Math.floor((level(p)-1)/2));
+ p.lamps=Math.min(p.lamps+1,lampCapacity(p));
  if(closeTo(g,p.x,p.z))g.visual('light',o.x,elevation(o.x,o.z)+1.4,o.z);
  if(!p.i){
   g.sound('lamp');
-  message(g,'Lamp collected!   +2 pts',1.38)
+  message(g,p.lamps===lampCapacity(p)?'Lamps full!  Grab a gift for '+ULTRAS_PER_LAMP+' Ultras':'Lamp collected!   +2 pts',1.38)
  }
 }
 function shedLamps(g,p){
@@ -325,7 +364,7 @@ function crash(g,p,o,nx,nz){
 }
 function tag(g,p,s){
  const owner=s.owner;if(p===owner||p.boost>0)return;
- const pts=s.shard?3:1;
+ const pts=s.power==='ultra'?5:s.shard?3:1;
  owner.points+=pts;owner.chain++;p.hit=.15;
  grow(g,p,s.snow);
  if(closeTo(g,p.x,p.z))g.visual('bonk',p.x,p.y+headY(p),p.z,p.i);
@@ -336,33 +375,70 @@ function tag(g,p,s){
  }
  if(!p.i)g.sound('catch')
 }
-function throwAt(g,p,q,manual=false){
+function throwAt(g,p,q,ground=false){
  if(p.cool>0||p.boost>0)return false;
- const player=!p.i, scenery=q.k!==undefined;
+ const scenery=q.k!==undefined;
  if(scenery&&!canPack(q))return false;
- const speed=player?(p.power==='turbo'?35:28):18;
+ const ultra=p.armed&&p.ultras>0&&!ground;
+ const power=ultra?'ultra':p.power,speed=p.power==='turbo'?35:28;
  const x=p.x,z=p.z,y=p.y+headY(p)*.85;
- const t=clamp(distance(q,p)/speed,.12,1.35),lead=manual?0:player?.75:.43;
- const tx=q.x+(q.vx||0)*t*lead+(player?0:Math.random()*2-1);
- const tz=q.z+(q.vz||0)*t*lead+(player?0:Math.random()*2-1);
+ const t=clamp(distance(q,p)/speed,.12,1.35),lead=ground?0:.75;
+ const tx=q.x+(q.vx||0)*t*lead,tz=q.z+(q.vz||0)*t*lead;
  const flight=clamp(hypot(tx-x,tz-z)/speed,.12,1.36);
  const atTarget=elevation(tx,tz);
- const inAir=manual||scenery?0:Math.max(0,clearance(q)+q.vy*flight-8.5*flight*flight);
- const ty=atTarget+(scenery?Math.min(4.8,heightOf(q)*.61):manual?.05:headY(q)*.7+inAir);
+ const inAir=ground||scenery?0:Math.max(0,clearance(q)+q.vy*flight-8.5*flight*flight);
+ const ty=atTarget+(scenery?Math.min(4.8,heightOf(q)*.61):ground?.05:headY(q)*.7+inAir);
  const vx=(tx-x)/flight,vz=(tz-z)/flight,vy=(ty-y+6.5*flight*flight)/flight;
- const snow=(.28+.045*p.mass)*(p.power==='thunder'?1.5:1);
- const r=(p.power==='thunder'?.54:.235)*(.95+.125*p.mass);
- g.balls.push({x,y,z,vx,vy,vz,age:0,owner:p,power:p.power,r,snow});
- p.cool=player?(p.power==='turbo'?TURBO_DELAY:BASE_DELAY):1.3+Math.random()*.8;
- p.face=Math.atan2(vx,vz);p.armSpan=player?p.cool:.32;p.arm=p.armSpan;
- if(player)g.sound(p.power||'toss');
+ const snow=(.28+.045*p.mass)*(ultra?2:power==='thunder'?1.5:1);
+ const r=(ultra?.72:power==='thunder'?.54:.235)*(.95+.125*p.mass);
+ g.balls.push({x,y,z,vx,vy,vz,age:0,owner:p,power,r,snow});
+ if(ultra){
+  p.ultras--;p.ultrasFired++;
+  if(!p.ultras){
+   p.armed=false;
+   if(!p.i)message(g,'Barrage over  ·  Back to snowballs',1.2)
+  }
+ }
+ p.cool=p.power==='turbo'?TURBO_DELAY:BASE_DELAY;
+ p.face=Math.atan2(vx,vz);p.armSpan=p.cool;p.arm=p.armSpan;
+ if(!p.i)g.sound(power||'toss');
  return true
+}
+// All skaters use the same world-space targeting. Favor nearby rivals in
+// the direction of travel, then finish packing nearby scenery.
+function autoFire(g,p){
+ if(p.cool||p.boost)return;
+ const dx=sin(p.heading),dz=cos(p.heading);
+ let target=null,best=Infinity;
+ for(const q of g.people){
+  if(q===p||q.boost)continue;
+  const d=distance(p,q);
+  if(d>32)continue;
+  const cost=d-.35*((q.x-p.x)*dx+(q.z-p.z)*dz);
+  if(cost<best){target=q;best=cost}
+ }
+ if(!target)for(const o of g.world){
+  if(!canPack(o)||o.thaw||abs(o.x-p.x)>32||abs(o.z-p.z)>32)continue;
+  const d=distance(p,o);
+  if(d>32)continue;
+  const cost=d-.35*((o.x-p.x)*dx+(o.z-p.z)*dz)-3*(o.frost||0);
+  if(cost<best){target=o;best=cost}
+ }
+ if(!p.i)g.aim=target;
+ if(!target)return;
+ if(p.i&&p.ultras&&target.i!==undefined)p.armed=true;
+ throwAt(g,p,target)
 }
 
 function think(g,p,dt){
  p.wait-=dt;
  const me=g.people[0],dist=distance(me,p);
- // Two roaming contenders keep up with the player. Others patrol the towns.
+ // Pickle and Riot plan routes using the same nearby pickups as the map.
+ // The first two rivals chase the player. The others patrol the towns.
+ if((p.i===3||p.i===4)&&(p.wait<0||p.pickup?.down)){
+  p.pickup=nextPickup(g,p,45);
+  if(p.pickup){p.tx=p.pickup.x;p.tz=p.pickup.z;p.wait=.45}
+ }
  if(p.wait<0||hypot(p.tx-p.x,p.tz-p.z)<1.45){
   const a=Math.random()*TAU,r=6+11*Math.random();
   const goal=(dist<24||p.i<=2)?me:zones[(p.i+Math.floor(g.time/42))%5];
@@ -370,15 +446,6 @@ function think(g,p,dt){
   p.wait=1.3+Math.random()*2.3
  }
  steer(p,dt,p.tx-p.x,p.tz-p.z);
- if(!p.cool){
-  let target=null,best=20;
-  for(const other of g.people){
-   if(other===p)continue;
-   const d=distance(other,p);
-   if(d<best){best=d;target=other}
-  }
-  if(target)throwAt(g,p,target);
- }
 }
 function ram(g,p){
  const r=radius(p);
@@ -389,11 +456,12 @@ function ram(g,p){
   const d=Math.sign(p.z);p.z=d*(BOUND_Z-r);bounce(p,0,-d)
  }
  for(const o of g.world){
-  if(o.down||abs(o.x-p.x)>o.r+r||abs(o.z-p.z)>o.r+r)continue;
-  const d=distance(o,p);if(d>=o.r+radius(p))continue;
+  const reach=o.r+r+((o.k===9||o.k===11)?PICKUP_ASSIST:0);
+  if(o.down||abs(o.x-p.x)>reach||abs(o.z-p.z)>reach)continue;
+  const d=distance(o,p);if(d>=reach)continue;
   const feet=clearance(p);
-  if(o.k===9){if(feet<1.45)present(g,p,o);continue}
-  if(o.k===11){if(feet<2.5)lamp(g,p,o);continue}
+  if(o.k===9){if(feet<1.45&&availableTo(p,o))present(g,p,o);continue}
+  if(o.k===11){if(feet<2.5&&availableTo(p,o))lamp(g,p,o);continue}
   const obstacleHeight=heightOf(o);
   if(feet>.25&&p.y>elevation(o.x,o.z)+obstacleHeight)continue;
   const nx=d?(p.x-o.x)/d:1,nz=d?(p.z-o.z)/d:0;
@@ -424,7 +492,7 @@ function packSnow(g,o,s){
  o.tremor=.16;
  if(o.thaw>0)return;
  const first=!o.frost;
- o.frost=Math.min(3,(o.frost||0)+(s.power==='thunder'?3:1));
+ o.frost=Math.min(3,(o.frost||0)+(s.power==='thunder'||s.power==='ultra'?3:1));
  o.melt=8;
  if(first){
   player.points++;
@@ -467,6 +535,17 @@ function collectPowder(g){
   }
  }
 }
+// A Blizzard tags the whole group and shakes up to three nearby objects.
+// Each shower uses the ordinary thaw delay, scoring and fragment physics.
+function blizzard(g,s,hit){
+ for(const q of g.people)if(q===hit||distance(q,s)<=ULTRA_RADIUS)tag(g,q,s);
+ const nearby=g.world.filter(o=>canPack(o)&&!o.thaw&&distance(o,s)<=ULTRA_RADIUS);
+ nearby.sort((a,b)=>distance(a,s)-distance(b,s));
+ for(const o of nearby.slice(0,3))packSnow(g,o,s);
+ if(closeTo(g,s.x,s.z,45)){
+  g.visual('wave',s.x,.1,s.z,'ultra');g.sound('boom')
+ }
+}
 function updateBalls(g,dt){
  for(let i=g.balls.length-1;i>=0;i--){
   const s=g.balls[i];
@@ -481,16 +560,27 @@ function updateBalls(g,dt){
   const o=hit?null:sceneryHit(g,s);
   const landed=s.y<elevation(s.x,s.z)+.08;
   if(hit||o||landed||abs(s.x)>BOUND_X+2||abs(s.z)>BOUND_Z+2||s.age>2.3){
-   if(o)packSnow(g,o,s);
-   else if(landed&&!hit)leavePowder(g,s);
-   if(s.power==='thunder'){
-    for(const q of g.people)if(q===hit||Math.hypot(q.x-s.x,q.z-s.z,Math.max(0,q.y-s.y))<3.6)tag(g,q,s);
-    g.visual('wave',s.x,.1,s.z,'thunder');g.sound('boom')
-   }else if(hit)tag(g,hit,s);
+   if(s.power==='ultra')blizzard(g,s,hit);
+   else{
+    if(o)packSnow(g,o,s);
+    else if(landed&&!hit)leavePowder(g,s);
+    if(s.power==='thunder'){
+     for(const q of g.people)if(q===hit||Math.hypot(q.x-s.x,q.z-s.z,Math.max(0,q.y-s.y))<3.6)tag(g,q,s);
+     g.visual('wave',s.x,.1,s.z,'thunder');g.sound('boom')
+    }else if(hit)tag(g,hit,s)
+   }
    if(!s.shard&&closeTo(g,s.x,s.z))g.visual('puff',s.x,Math.max(0,s.y),s.z,s.owner.i);
    g.balls.splice(i,1)
   }
  }
+ // Overlapping barrages can trigger many showers in one tick. Retire the
+ // oldest fragments first, keeping every skater's aimed shots in flight.
+ let excess=g.balls.length-(PROJECTILE_LIMIT-1);
+ if(excess>0)g.balls=g.balls.filter(s=>{
+  if(!s.shard||excess<=0)return true;
+  excess--;
+  return false
+ })
 }
 function runStart(g){
  const p=g.people[0],sign=g.number%2?-1:1,b=basis(g.yaw),line=.18*sign;
@@ -551,12 +641,13 @@ function sleigh(g,dt){
  }
  for(let i=g.pickups.length-1;i>=0;i--){
   const drop=g.pickups[i];drop.age+=dt;
-  if(distance(drop,player)<radius(player)+1.3&&clearance(player)<1.6){
+  if(distance(drop,player)<radius(player)+1.3+PICKUP_ASSIST&&clearance(player)<1.6){
+   const crafted=craftUltra(player);
    player.power=drop.power;player.active=POWER_TIME;player.cool=0;
    grow(g,player,1.55);g.collected++;
    g.sound('pickup',player.power);g.visual('reward',drop.x,elevation(drop.x,drop.z)+.6,drop.z);
    g.visual('power',player.x,player.y+.25,player.z,player.power);
-   message(g,'Gift!   '+powers[player.power].title+'   ·   +snow',1.55);
+   message(g,(crafted?ULTRA_REWARD:'Gift!   ')+powers[player.power].title,1.55);
    g.pickups.splice(i,1)
   }else if(drop.age>15)g.pickups.splice(i,1)
  }
@@ -608,6 +699,7 @@ function step(g,dt,input){
   }
  }
  while(g.tracks.length&&g.time-g.tracks[0].t>2.6)g.tracks.shift();
+ for(const p of g.people)autoFire(g,p);
  collectPowder(g);updateBalls(g,dt);sleigh(g,dt);follow(g,dt)
 }
-if(typeof module!=='undefined')module.exports={BOUND_X,BOUND_Z,basis,delta,local,roads,follow,newRound,step,runStart,throwAt,dash,steer,turnRate,tag,burst,crash,level,scaleOf,frozen,parcelPos,planePos,updateBalls,grow,accelerate,CRUISE,DURATION,elevation,clearance,jumps,solid,canPack,heightOf};
+if(typeof module!=='undefined')module.exports={nextPickup,lampCapacity,toggleReserve,ULTRAS_PER_LAMP,ULTRA_RADIUS,BOUND_X,BOUND_Z,basis,delta,local,roads,follow,newRound,step,runStart,throwAt,dash,steer,turnRate,tag,burst,crash,level,scaleOf,frozen,parcelPos,planePos,updateBalls,grow,accelerate,CRUISE,DURATION,elevation,clearance,jumps,solid,canPack,heightOf};

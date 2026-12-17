@@ -30,7 +30,12 @@ func get(h http.Handler, url string) *httptest.ResponseRecorder {
 }
 
 func send(h http.Handler, body string, headers ...string) *httptest.ResponseRecorder {
+	return sendFrom(h, "192.0.2.1:5000", body, headers...)
+}
+
+func sendFrom(h http.Handler, peer, body string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("POST", "http://game.test/api/feedback", strings.NewReader(body))
+	req.RemoteAddr = peer
 	req.Header.Set("Origin", "https://game.test") // TLS terminates at the ingress
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Playtest", "v6")
@@ -113,12 +118,14 @@ func TestSaveRestartAndInbox(t *testing.T) {
 func TestInputLimits(t *testing.T) {
 	box := testBox(t, t.TempDir())
 	game := gameHandler("../src", box)
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		want    int
 		body    string
 		headers []string
 	}{
 		{403, sample, []string{"Origin", "https://elsewhere.test"}},
+		{403, sample, []string{"Origin", "https://game.test?foo"}},
+		{415, sample, []string{"Content-Encoding", "gzip"}},
 		{403, sample, []string{"X-Playtest", ""}},
 		{403, sample, []string{"Sec-Fetch-Site", "cross-site"}},
 		{415, sample, []string{"Content-Type", "text/plain"}},
@@ -132,7 +139,8 @@ func TestInputLimits(t *testing.T) {
 		{400, strings.Replace(sample, `"note":`, `"other":`, 1), nil},
 		{400, `{"id":"53525419-bb91-4001-aead-e127dd3ca262","mode":"Title screen","note":"   "}`, nil},
 	} {
-		if w := send(game, tc.body, tc.headers...); w.Code != tc.want {
+		// Each case gets a fresh rate budget so it reaches input validation.
+		if w := sendFrom(game, fmt.Sprintf("192.0.2.%d:5000", i+1), tc.body, tc.headers...); w.Code != tc.want {
 			t.Errorf("got status %d, wanted %d", w.Code, tc.want)
 		}
 	}
@@ -150,7 +158,8 @@ func TestPagesAndRateCap(t *testing.T) {
 		if i == 60 {
 			want = 429
 		}
-		if w := send(game, string(data)); w.Code != want {
+		// Exercise the global cap across many independent clients.
+		if w := sendFrom(game, fmt.Sprintf("192.0.2.%d:5000", i+1), string(data)); w.Code != want {
 			t.Errorf("response %d status %d", i, w.Code)
 		}
 	}

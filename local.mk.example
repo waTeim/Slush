@@ -2,12 +2,16 @@
 REGISTRY = registry.example.com/games
 TAG = 6.0-beta.1
 PLATFORM = linux/amd64
+# Copy values.yaml.example to values.yaml and uncomment the next line to
+# select the deployed image independently of the Docker build settings.
+# HELM_VALUES = values.yaml
 # CONTEXT = my-context
 # NAMESPACE = my-namespace
 # STORAGE_CLASS = my-storage-class
 # PULL_SECRET = my-registry-secret
 
-# Set GAME_HOST to render an HTTPS Ingress in addition to the ClusterIP.
+# Optional HTTPS ingress overrides.
+# INGRESS_ENABLED = true
 # GAME_HOST = slush.example.com
 # INGRESS_CLASS = nginx
 # TLS_SECRET = slush-tls

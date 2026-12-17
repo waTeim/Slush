@@ -49,7 +49,11 @@
   </div>
   <div id="meterDash"><button id="dash" title="Dash (Shift)" aria-label="Dash"><svg><use href="#bolt"/></svg><span id="ready"></span></button><small id="dashKey">DASH</small></div>
   <div id="stick"><div></div></div>
-  <button id="toss">THROW</button>
+  <button id="reserve" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="Fill the lamps, then collect a gift. Switch Ultra on or off with Space or a tap.">
+   <span id="rack"><svg aria-hidden="true" viewBox="0 0 18 22"><path d="M9 1v2M2 7l7-4 7 4H2Zm2 0 2 9h6l2-9M9 16v5M6 21h6"/></svg>LAMPS <b id="lampCount">0/1</b></span>
+   <span id="ammo">ULTRA <b id="ultraCount">×0</b></span>
+   <span id="ultraKey">FIND A LAMP</span>
+  </button>
   <div id="fps"></div><div id="news"></div>
  </div>
  <div id="veil" hidden>

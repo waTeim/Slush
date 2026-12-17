@@ -13,6 +13,6 @@ COPY --from=build /out/slush /app/slush
 COPY --from=build --chown=10001:10001 /out/data /data
 COPY src/ /app/src/
 USER 10001:10001
-EXPOSE 8080
+EXPOSE 5154
 ENTRYPOINT ["/app/slush"]
-CMD ["-listen=:8080", "-assets=/app/src", "-data=/data"]
+CMD ["-listen=:5154", "-assets=/app/src", "-data=/data"]

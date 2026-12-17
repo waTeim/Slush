@@ -32,9 +32,10 @@ spec:
         - name: slush
           image: slush:6.0-beta.1
           imagePullPolicy: IfNotPresent
+          args: ["-listen=:5154", "-assets=/app/src", "-data=/data"]
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: 5154
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

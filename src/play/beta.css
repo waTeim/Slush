@@ -1,5 +1,6 @@
 /* Beta menus only. The playing surface and controls are unchanged. */
 :root{--village:url(market.png)}
+.iconDefs{display:none}
 #game:not([data-mode=help]):not([data-mode=paused]) .betaIntro{display:none}
 .betaLinks{display:flex;gap:clamp(14px,1.65vw,28px);align-items:center;flex-wrap:wrap}
 .betaLinks button,#panelFeedback{font:800 1rem/1.4 Arial,sans-serif;padding:6px 0;margin-top:16px;text-decoration:underline;text-underline-offset:4px;text-shadow:0 2px 5px #000}

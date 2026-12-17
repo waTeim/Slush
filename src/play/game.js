@@ -1,7 +1,7 @@
 'use strict';
 
-let state='title',g=newRound(),last=0,acc=0,muted=false,ac=null,master=null,keys={},dashQueued=false,fireQueued=false;
-let showPerf=false,fps=0,frames=0,counted=0,trackBest=0,shotHeld=false,drive=false,heldId=null;
+let state='title',g=newRound(),last=0,acc=0,muted=false,ac=null,master=null,keys={},dashQueued=false;
+let showPerf=false,fps=0,frames=0,counted=0,trackBest=0,drive=false,heldId=null;
 const game=$('game'),stick=$('stick'),joystick={x:0,z:0,id:null},pointer={x:0,y:0,active:false,touch:matchMedia('(pointer:coarse)').matches};
 if(pointer.touch)game.classList.add('touch');
 if(!document.fullscreenEnabled)$('expand').hidden=true;
@@ -96,6 +96,8 @@ function sound(kind,i){
   case 'turbo':
    thump(.69,76,.126);hiss(3250,680,.1,.5);
    note(184+(beatCount++%4)*69,.112,.178,'sawtooth',0,80);break;
+  case 'ultra':
+   thump(1,52,.36);jingle(784);jingle(1175,.06);jingle(1568,.12);break;
   case 'thunder':
    thump(.78,67,.26);hiss(2700,120,.215,.64);note(238,.24,.25,'triangle',0,64);break;
   case 'boom':
@@ -122,7 +124,7 @@ $('expand').onclick=full;
 function resetKeys(){
  drive=false;
  keys={};joystick.x=joystick.z=0;joystick.id=null;stick.firstElementChild.style.transform='';
- pointer.active=false;shotHeld=false;fireQueued=false;dashQueued=false;heldId=null;
+ pointer.active=false;dashQueued=false;heldId=null;
 }
 function mode(v){
  state=v;game.dataset.mode=v;resetKeys();last=0;acc=0;
@@ -134,13 +136,13 @@ function mode(v){
 function lineHTML(a,b,c=''){return '<div class="line '+c+'"><span>'+a+'</span><b>'+b+'</b></div>'}
 
 function guide(){
- const rows=pointer.touch?[['Steer','Left stick'],['Auto-aim','Hold Throw'],['Dash','Lightning button']]:
- [['Steer','Mouse left / right or A / D'],['Go / Brake','Point ahead / below or W / S'],['Aim and fire','Hold left click and drag'],['Auto-aim','Hold Space while steering'],['Dash','Right-click or Shift'],['Zoom','Scroll or + / −'],['Map / Pause','Tab / Esc']];
- return '<p>Collect stars for <strong>15 points</strong> each. Hit rivals for <strong>1 point</strong>. That snow makes them bigger, slower to accelerate and harder to steer.</p>'+
+ const rows=pointer.touch?[['Steer','Left stick'],['Ultra on / off','Tap Ultra'],['Dash','Lightning button'],['Map','Tap the map']]:
+ [['Steer','Mouse left / right or A / D'],['Go / Brake','Point ahead / below or W / S'],['Ultra on / off','Space or click Ultra'],['Dash','Right-click or Shift'],['Zoom','Scroll or + / −'],['Map / Pause','Tab / Esc']];
+ return '<p><strong>Everyone aims and fires automatically.</strong> Steer for stars (+15), lamps (+2) and street gifts (+5).</p>'+
+ '<p><strong>Fill your lamp rack, then grab a gift.</strong> One lamp buys '+ULTRAS_PER_LAMP+' Blizzard shots. Crashes can cost lamps. Stored shots are safe.</p>'+
+ '<p>Switch on <strong>Ultra</strong> for a barrage. Each shot tags nearby rivals (+5 each) and starts up to three snow showers. Switch off to save the rest.</p>'+
  rows.map(a=>lineHTML(...a)).join('')+
- (pointer.touch?'':'<p>The camera follows your turns. Center the pointer ahead to go straight. Hold click to coast and aim, or keep driving with WASD.</p>')+
- '<p><strong>Hit buildings, trees or stalls three times</strong> to shake snow loose. Score 1 on the first hit, 3 for the shower and 3 per rival hit by falling snow. Roll over missed shots to grow.</p>'+
- '<p><b class="info">Mint arrows</b> launch you. Lamps give +2 points. Red −1 badges warn of hard impacts. Grab gifts and dodge coal.</p>'
+ '<p>Hits (+1) grow rivals. Three hits on scenery trigger a shower (+3), with +3 per fragment hit. Mint arrows launch you.</p>'
 }
 function panel(type,over,title,html,label){
  $('above').textContent=over;$('dialogTitle').textContent=title;$('description').innerHTML=html;
@@ -167,7 +169,7 @@ function showMap(){
  if(state==='map'){mode('play');return}
  if(state!=='play')return;
  panel('map',g.found+' of 5 stars collected','Starfall Village',
-  '<canvas id="overview" width="1080" height="900"></canvas><p>The white dot is you. The wedge shows where you’re looking. Gold stars mark destinations. Mint arrows mark jumps.</p>','Resume');
+  '<canvas id="overview" width="1080" height="900"></canvas><p>White marks you. Follow the ring to your next lamp or gift. Yellow dots are lamps, striped boxes are gifts and mint arrows are jumps.</p>','Resume');
  drawMap(g,$('overview'),true);
 }
 $('openMap').onclick=showMap;
@@ -179,7 +181,7 @@ function finish(){
  const title=me.points<board[0].points?teams[board[0].i][0]+' wins!':board[1].points===me.points?'Draw!':'You win!';
  trackBest=Math.max(trackBest,me.points);
  const scores=board.map(p=>lineHTML(teams[p.i][0],p.points+' pts',p.i?'':'me')).join('');
- panel('end','Time up',title,scores+'<p><strong>'+g.found+'/5 stars</strong> · '+g.gifts+' street gifts · '+me.lampsTaken+' lamps · '+me.jumps+' jumps · '+me.breaks+' objects smashed · '+g.snowfalls+' snow showers · '+g.tags+' direct hits · '+g.spray+' fragment hits</p><p>Peak level '+g.peak+' · Session best '+trackBest+' pts</p>','Play again')
+ panel('end','Time up',title,scores+'<p><strong>'+g.found+'/5 stars</strong> · '+g.gifts+' street gifts · '+me.lampsTaken+' lamps · '+me.ultrasFired+' Ultras fired · '+me.ultras+' saved · '+me.jumps+' jumps · '+me.breaks+' objects smashed · '+g.snowfalls+' snow showers · '+g.tags+' snowball hits · '+g.spray+' fragment hits</p><p>Peak level '+g.peak+' · Session best '+trackBest+' pts</p>','Play again')
 }
 const moveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowRight','ArrowLeft','ArrowUp','ArrowDown'];
 function control(){
@@ -208,7 +210,7 @@ addEventListener('keydown',e=>{
  }
  if(state!=='play')return;
  if(['Space','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(c))e.preventDefault();
- if(c==='Space'&&!e.repeat)fireQueued='assist';
+ if(c==='Space'&&!e.repeat)toggleReserve(g);
  if(c==='Equal'||c==='NumpadAdd')changeZoom(1.09);
  if(c==='Minus'||c==='NumpadSubtract')changeZoom(.92);
  if(moveKeys.includes(c))drive=false;
@@ -216,6 +218,13 @@ addEventListener('keydown',e=>{
  keys[c]=true;
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
+addEventListener('resize',()=>{
+ resize();
+ // Resizing clears both canvases. Frozen screens need one repaint without a simulation tick.
+ if(state==='paused'||state==='map'||state==='end'){
+  drawScene(g,pointer);flakes(clock)
+ }else if(state==='help')flakes(clock,true)
+});
 addEventListener('blur',()=>{if(state==='play')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
 arena.oncontextmenu=e=>e.preventDefault();
@@ -224,29 +233,23 @@ arena.addEventListener('wheel',e=>{
 },{passive:false});
 function point(e){
  pointer.x=e.clientX;pointer.y=e.clientY;pointer.active=true;
- drive=e.pointerType==='touch'||(!shotHeld&&!moveKeys.some(code=>keys[code]))
+ drive=e.pointerType==='touch'||!moveKeys.some(code=>keys[code])
 }
 arena.onpointerdown=e=>{
  if(state!=='play')return;
- if(e.pointerType==='touch'){heldId=e.pointerId;arena.setPointerCapture(e.pointerId);point(e);shotHeld=fireQueued=true}
+ if(e.pointerType==='touch'){heldId=e.pointerId;arena.setPointerCapture(e.pointerId)}
+ if(e.button===0)point(e);
+ if(e.button===2){e.preventDefault();dashQueued=true}
 };
 arena.onpointermove=e=>{
  if(state!=='play')return;
  if(e.pointerType==='touch'){if(e.pointerId===heldId)point(e);return}
- if(!(e.buttons&1))shotHeld=false;
  if(e.movementX||e.movementY)point(e)
 };
-arena.onmousedown=e=>{
- if(state!=='play')return;
- if(e.button===2){e.preventDefault();dashQueued=true}
- if(e.button===0){shotHeld=fireQueued=true;point(e)}
-};
-addEventListener('mouseup',e=>{if(e.button===0)shotHeld=false});
-arena.onpointerleave=()=>{pointer.active=drive=shotHeld=false};
-arena.onpointerup=arena.onpointercancel=e=>{if(e.pointerType==='touch'&&e.pointerId===heldId){pointer.active=drive=shotHeld=false;heldId=null}};
+arena.onpointerleave=()=>{pointer.active=drive=false};
+arena.onpointerup=arena.onpointercancel=e=>{if(e.pointerType==='touch'&&e.pointerId===heldId){pointer.active=drive=false;heldId=null}};
 $('dash').onpointerdown=e=>{e.preventDefault();dashQueued=true};
-$('toss').onpointerdown=e=>{e.preventDefault();pointer.active=false;shotHeld=true;fireQueued='assist';$('toss').setPointerCapture(e.pointerId)};
-$('toss').onpointerup=$('toss').onpointercancel=()=>shotHeld=false;
+$('reserve').onclick=()=>{if(state==='play')toggleReserve(g)};
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);joystick.id=e.pointerId;stick.onpointermove(e)};
 stick.onpointermove=e=>{
  if(e.pointerId!==joystick.id)return;const b=stick.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2,n=Math.max(34,hypot(x,y));
@@ -254,20 +257,6 @@ stick.onpointermove=e=>{
 };
 stick.onpointerup=stick.onpointercancel=e=>{if(e.pointerId===joystick.id){joystick.x=joystick.z=0;joystick.id=null;stick.firstElementChild.style.transform=''}};
 
-function fire(input){
- const p=g.people[0];if(p.cool||p.boost)return;
- if(g.aim){throwAt(g,p,g.aim);return}
- if(pointer.active){
-  const q=groundPoint(pointer),len=distance(p,q);
-  if(len>.8){
-   const f=Math.min(1,38/len);
-   throwAt(g,p,{x:p.x+(q.x-p.x)*f,z:p.z+(q.z-p.z)*f},true);
-   return
-  }
- }
- const a=input.x||input.z?Math.atan2(input.x,input.z):p.heading;
- throwAt(g,p,{x:p.x+22*sin(a),z:p.z+22*cos(a)},true)
-}
 function setText(id,value){const el=$(id);if(el.textContent!==String(value))el.textContent=value}
 function hud(){
  const rem=Math.max(0,Math.ceil(DURATION-g.time)),p=g.people[0],ranking=order();
@@ -286,6 +275,15 @@ function hud(){
  const surface=p.ice?'ICE':p.boost||p.power==='turbo'?'BOOST':altitude>.75?'↑ '+Math.round(altitude)+' m':'SNOW';
  setText('surface',(height>.42?'AIR '+height.toFixed(1)+' m':surface)+'  ·  '+p.speed.toFixed(1)+' m/s');
  $('surface').classList.toggle('slip',p.ice||height>.42);
+ const capacity=lampCapacity(p),full=p.lamps===capacity;
+ setText('lampCount',p.lamps+'/'+capacity);
+ setText('ultraCount','×'+p.ultras);
+ setText('ultraKey',p.ultras?(pointer.touch?'TAP':'SPACE')+' · '+(p.armed?'ON':'OFF'):(full?'GET A GIFT':'FIND A LAMP'));
+ const reserve=$('reserve');
+ reserve.classList.toggle('loaded',p.ultras>0);
+ reserve.classList.toggle('tripleDigits',p.ultras>=100);
+ reserve.classList.toggle('full',full);
+ if(reserve.ariaPressed!==String(p.armed))reserve.ariaPressed=String(p.armed);
  setText('found','★ '+g.found+' / 5');drawMap(g,$('mini'),false);
  $('power').hidden=!p.power;
  if(p.power){
@@ -301,11 +299,11 @@ function hud(){
  $('siren').hidden=!run;
  if(run!==!!g.warn){g.warn=run;$('announce').textContent=run?'Sleigh run! Dodge coal and collect presents.':''}
  let hint='';
- if(!run&&g.time<4.2)hint=pointer.touch?'Steer with the stick · Hold Throw':'Point ahead to go · Steer left or right · S brakes';
- else if(!run&&g.time<13)hint=pointer.touch?'Hit a roof 3 times for a snow shower':'Hold click to throw · Space auto-aims';
+ if(!run&&g.time<4.2)hint=pointer.touch?'Steer with the stick · Auto-fire is on':'Point ahead or hold W · Auto-fire is on';
+ else if(!run&&g.time<13&&!p.armed)hint=p.ultras?(pointer.touch?'Tap Ultra for a barrage':'Space switches on Blizzard shots'):'Full lamps + gift = '+ULTRAS_PER_LAMP+' Blizzard shots';
  else if(!run&&g.time<17&&g.pickups.some(a=>distance(a,p)<22))hint='Grab the gold present for a boost';
  else if(!run&&g.time<20)hint='Mint arrows launch you into the air';
- else if(!run&&g.time<26)hint=pointer.touch?'Tap the map to find stars':'Tab shows stars and jumps';
+ else if(!run&&g.time<26)hint=pointer.touch?'Tap the map to find lamps and gifts':'Tab shows stars, lamps and gifts';
  setText('news',g.time<g.until?g.toast:'');
  setText('hint',g.time<g.until?'':hint);setText('fps',showPerf?Math.round(fps)+' FPS':'')
 }
@@ -317,11 +315,8 @@ function animate(now){
   camera(g);
   const input=control();
   if(dashQueued){dash(g,input.x,input.z);dashQueued=false}
-  const assisted=(!shotHeld&&(!!keys.Space||fireQueued==='assist'))||(!pointer.active&&shotHeld);
-  g.aim=aim(g,pointer,assisted);
   acc+=dt;
   while(acc>=1/90&&(g.free||g.time<DURATION)){
-   if(shotHeld||fireQueued||keys.Space){fire(input);fireQueued=false}
    step(g,1/90,input);acc-=1/90
   }
   advanceFx(dt,g);drawScene(g,pointer);hud();

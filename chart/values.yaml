@@ -1,0 +1,98 @@
+image:
+  repository: slush
+  tag: ""  # Defaults to the chart appVersion.
+  pullPolicy: IfNotPresent
+  # Full image including tag or digest. Takes precedence over repository and tag.
+  reference: ""
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: false
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# The Service routes to this game listener on the pod.
+gamePort: 5154
+service:
+  type: ClusterIP
+  port: 5154
+
+# Supply a DNS host and enable ingress explicitly to request a certificate.
+# The existing ClusterIssuer owns the Let's Encrypt solver configuration.
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  clusterIssuer: letsencrypt
+  tlsSecret: ""  # Defaults to <fullname>-tls.
+  annotations: {}
+
+# Only list ingress peers that replace X-Real-IP with the verified client IP.
+# By default, rate limits use the TCP peer and ignore all forwarding headers.
+trustedProxyCIDRs: []
+
+# Applies only to this release's pods. Requires a policy-enforcing network plugin.
+networkPolicy:
+  denyEgress: true
+  # Block incoming pod traffic. With ingress enabled, allow the controller below.
+  restrictIngress: false
+  ingressControllerNamespace: ""  # Required when both options are enabled.
+  ingressControllerPodLabels:
+    app.kubernetes.io/name: ingress-nginx
+    app.kubernetes.io/component: controller
+
+# One Slush process writes feedback to /data. A supplied claim is never managed by Helm.
+persistence:
+  existingClaim: ""
+  storageClass: ""  # Empty uses the cluster default. Use "-" for no storage class.
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  failureThreshold: 30
+  periodSeconds: 3
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 30
+  timeoutSeconds: 3
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  periodSeconds: 15
+  timeoutSeconds: 3
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

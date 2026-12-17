@@ -64,6 +64,11 @@
   report.querySelectorAll('input,select,textarea,.fbClose,#fbCopy').forEach(el=>el.disabled=true);
   try{
    const res=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json','X-Playtest':'v6'},body:JSON.stringify({...a,id:requestId}),credentials:'same-origin',signal:AbortSignal.timeout(10000)});
+   if(res.status===429||res.status===503){
+    status.textContent=res.status===429?'Please wait before sending again. You can also copy your note.':'Feedback is temporarily unavailable. Copy your note to keep it.';
+    copy.hidden=false;
+    return
+   }
    if(!res.ok||(await res.json()).ok!==true)throw Error('Submission failed');
    done('Your feedback reached the creator’s inbox.')
   }catch{

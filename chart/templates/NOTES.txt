@@ -1,0 +1,14 @@
+{{- $name := include "slush.fullname" . -}}
+{{- if .Values.ingress.enabled }}
+Open https://{{ .Values.ingress.host | trim }}/ once cert-manager has issued the certificate.
+{{- else }}
+Ingress is disabled. Forward the game port and open http://127.0.0.1:5154/ in your browser.
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward --address 127.0.0.1 service/{{ $name }} 5154:http
+{{- end }}
+
+For the private feedback inbox, open http://127.0.0.1:9090/inbox while this command is running.
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward --address 127.0.0.1 deployment/{{ $name }} 9090:9090
+
+Feedback is stored on claim {{ include "slush.feedbackClaim" . }}.

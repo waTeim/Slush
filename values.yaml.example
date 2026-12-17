@@ -1,0 +1,151 @@
+# Slush Helm values
+#
+# From the game repository root, copy this file with
+#   cp -n values.yaml.example values.yaml
+# Then add this line to local.mk to use the copy for lint, render and deploy.
+#   HELM_VALUES = values.yaml
+# Preview without deploying with
+#   make render HELM_VALUES=values.yaml
+#
+# These settings match chart/values.yaml. Delete keys you want to inherit from
+# future chart releases. With HELM_VALUES set, Helm resolves the image and
+# resource names from these values and the chart defaults.
+
+# Image and registry
+# The default image is slush:6.0-beta.1. An empty tag follows Chart.yaml's
+# appVersion. For a private registry, use a repository such as
+# registry.example.com/games/slush and quote the tag, e.g. "6.0-beta.2".
+# A complete reference wins over repository and tag. With this file selected,
+# REGISTRY, TAG and IMAGE in local.mk control Docker builds and pushes only.
+image:
+  repository: slush
+  tag: ""
+  pullPolicy: IfNotPresent
+  reference: ""
+
+# Reference a registry secret that already exists in the release namespace.
+# For example, replace [] with [{name: "registry-pull"}]. Keep credentials out of Git.
+imagePullSecrets: []
+
+# Access
+# The Service and the pod's game listener both default to port 5154.
+# Use make play for http://127.0.0.1:5154/ and make inbox in a second terminal
+# for http://127.0.0.1:9090/inbox. The inbox stays off the Service and Ingress.
+gamePort: 5154
+service:
+  type: ClusterIP
+  port: 5154
+
+# To enable HTTPS, set enabled to true and host to a DNS name such as
+# slush.example.com. Use a bare hostname without a scheme, port or path.
+# cert-manager uses the existing ClusterIssuer's Let's Encrypt solver.
+# An empty tlsSecret selects <fullname>-tls, normally slush-tls.
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  clusterIssuer: letsencrypt
+  tlsSecret: ""
+  annotations: {}
+
+# By default all players behind the same reverse proxy share one rate limit.
+# To distinguish players, list only the direct proxy IPs or dedicated subnets
+# after verifying the proxy overwrites X-Real-IP. Never trust the entire pod
+# network. Leave empty for port forwarding.
+trustedProxyCIDRs: []
+
+# Requires NetworkPolicy enforcement. For a dedicated namespace, set
+# NAMESPACE = slush in local.mk. Create the namespace before the first install.
+# Set restrictIngress to true to block pod traffic while using port forwarding.
+# When enabling HTTPS too, specify the controller namespace (e.g. "infra")
+# and check the controller pod labels. Both selectors must match.
+networkPolicy:
+  denyEgress: true
+  restrictIngress: false
+  ingressControllerNamespace: ""
+  ingressControllerPodLabels:
+    app.kubernetes.io/name: ingress-nginx
+    app.kubernetes.io/component: controller
+
+# Feedback storage
+# Slush runs one writer with a Recreate rollout. By default Helm creates a
+# retained 1 GiB ReadWriteOnce claim named <fullname>-feedback for /data.
+# To reuse a claim, set existingClaim to its name, e.g. "slush-feedback".
+# That skips claim creation and ignores storageClass and size. Ensure the
+# volume is writable by UID or GID 10001 and the previous writer has stopped.
+persistence:
+  existingClaim: ""
+  storageClass: ""  # Empty selects the cluster default. "-" selects no class.
+  size: 1Gi
+
+# Names and identity
+# Leave both empty to derive resource names from the Helm release and chart.
+# Port forwarding and logs use release labels to find the installed resources.
+nameOverride: ""
+fullnameOverride: ""
+
+# Use the namespace's default ServiceAccount, or name an existing one.
+# Set create to true for a chart-managed account. The game pod always
+# disables API token mounting. automount applies to the created account.
+serviceAccount:
+  create: false
+  automount: false
+  annotations: {}
+  name: ""
+
+# Extra metadata on the game pod. Keep the chart's selector labels intact.
+podAnnotations: {}
+podLabels: {}
+
+# The container runs as the same non-root user as the Slush image.
+# The root filesystem is read-only. The feedback volume remains writable.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# CPU requests and limits are in millicores. Memory is in mebibytes.
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+
+# Startup allows about 90 seconds. Liveness checks the HTTP process.
+# Readiness also checks the game page and write access to feedback storage.
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  failureThreshold: 30
+  periodSeconds: 3
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 30
+  timeoutSeconds: 3
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  periodSeconds: 15
+  timeoutSeconds: 3
+
+# Scheduling
+# Leave these empty for normal scheduling. If your image is AMD64-only and
+# the cluster mixes architectures, use nodeSelector: {kubernetes.io/arch: amd64}.
+nodeSelector: {}
+tolerations: []
+affinity: {}

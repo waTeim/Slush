@@ -6,15 +6,20 @@ root = Path(__file__).resolve().parent.parent
 destination = root / "dist" / "SLUSH-V6-Kubernetes.zip"
 destination.parent.mkdir(exist_ok=True)
 names = [
-    "index.html", "scripts/build.mjs", "test/game.test.mjs", ".gitattributes",
+    "index.html", "scripts/build.mjs", "scripts/playtest.mjs", ".gitattributes",
+    "test/game.test.mjs", "test/headless.mjs",
     "README.md", "Makefile", "Dockerfile", "go.mod", "local.mk.example",
     ".gitignore", ".dockerignore", "src/index.html", "src/favicon.svg",
     "server/inbox.css", "server/inbox.html",
+    "values.yaml.example", "chart/.helmignore", "chart/Chart.yaml",
+    "chart/values.yaml", "chart/README.md",
 ]
 for pattern in [
     "server/*.go", "scripts/*.py", "scripts/*.sh", "tests/*.cjs",
     "src/play/*.js", "src/play/*.css", "src/play/*.png", "src/play/*.svg",
     "src/play/*.webp", "src/play/*.ogg", "k8s/*.yaml",
+    "chart/templates/*.tpl", "chart/templates/*.yaml", "chart/templates/NOTES.txt",
+    "chart/templates/tests/*.yaml",
 ]:
     names.extend(str(p.relative_to(root)) for p in root.glob(pattern)
                  if not p.name.startswith(".") and not p.is_symlink())

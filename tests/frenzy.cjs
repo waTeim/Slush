@@ -7,9 +7,14 @@ function scene(){
  const house={k:0,x:0,z:3,r:2.74,w:8.8,need:3,down:0,frost:0,thaw:0,tremor:0};
  g.world=[house];g.people.length=1;g.stars=[];g.next=Infinity;
  Object.assign(other,{x:0,z:12,y:elevation(0,12),mass:.2});
- const tick=n=>{for(let i=0;i<n;i++)step(g,dt,{x:0,z:0})};
- const fire=(target=house,manual=false)=>{
-  assert(throwAt(g,p,target,manual));tick(28)
+ // Isolate one projectile at a time, even when the roof remains in range.
+ const tick=n=>{
+  p.cool=Infinity;
+  for(let i=0;i<n;i++)step(g,dt,{x:0,z:0});
+  p.cool=0
+ };
+ const fire=(target=house,ground=false)=>{
+  assert(throwAt(g,p,target,ground));tick(28)
  };
  return {g,p,other,house,fire,tick}
 }

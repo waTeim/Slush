@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ printf "%s-test" (include "slush.fullname" . | trunc 58 | trimSuffix "-") }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: {{ ternary "isolation" "ready" .Values.networkPolicy.restrictIngress }}
+      image: busybox:1.37
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      {{- if .Values.networkPolicy.restrictIngress }}
+      # This ordinary pod must not reach Slush, even when HTTPS is enabled.
+      # Run after Helm has waited for the Deployment to become ready.
+      command: ["sh", "-ec"]
+      args:
+        - |
+          if result=$(wget -S -T 5 -O /dev/null "$1" 2>&1); then
+            echo "Unexpected direct access to Slush"
+            exit 1
+          fi
+          echo "$result"
+          case "$result" in
+            *HTTP/*) exit 1 ;;
+            *"timed out"*|*"Connection refused"*) exit 0 ;;
+            *) exit 1 ;;
+          esac
+        - check-isolation
+        - "http://{{ include "slush.fullname" . }}:{{ .Values.service.port }}/healthz"
+      {{- else }}
+      command: ["wget", "-qO-", "http://{{ include "slush.fullname" . }}:{{ .Values.service.port }}/readyz"]
+      {{- end }}

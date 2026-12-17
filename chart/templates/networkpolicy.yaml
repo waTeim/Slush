@@ -1,0 +1,47 @@
+{{- $policy := .Values.networkPolicy }}
+{{- if or $policy.denyEgress $policy.restrictIngress }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ include "slush.fullname" . }}
+  labels:
+    {{- include "slush.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "slush.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    {{- if $policy.restrictIngress }}
+    - Ingress
+    {{- end }}
+    {{- if $policy.denyEgress }}
+    - Egress
+    {{- end }}
+  {{- if $policy.denyEgress }}
+  egress: []
+  {{- end }}
+  {{- if $policy.restrictIngress }}
+  {{- if .Values.ingress.enabled }}
+  {{- $namespace := required "Set networkPolicy.ingressControllerNamespace when restricting traffic to the ingress controller" ($policy.ingressControllerNamespace | default "" | trim) }}
+  {{- $labels := $policy.ingressControllerPodLabels }}
+  {{- if or (not (kindIs "map" $labels)) (empty $labels) }}
+  {{- fail "networkPolicy.ingressControllerPodLabels must be a nonempty map of controller labels" }}
+  {{- end }}
+  ingress:
+    - from:
+        # One peer combines both selectors. Separate peers would allow either.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $labels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.gamePort }}
+  {{- else }}
+  ingress: []
+  {{- end }}
+  {{- end }}
+{{- end }}

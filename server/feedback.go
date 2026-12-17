@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,6 +111,12 @@ func (s *store) read(id string) (entry, error) {
 }
 
 var rateLimited = errors.New("feedback limit reached")
+var feedbackFull = errors.New("feedback storage limit reached")
+
+// Leave room for filesystem overhead, probes and the existing inbox on the
+// default 1 GiB PVC. Never evict previously accepted notes to make space.
+const maxEntries = 10_000
+const maxFeedbackBytes = 6400
 
 func (s *store) save(f feedback) error {
 	s.mu.Lock()
@@ -119,6 +126,9 @@ func (s *store) save(f feedback) error {
 	}
 	now := time.Now().UTC()
 	n := len(s.rows)
+	if n >= maxEntries {
+		return feedbackFull
+	}
 	if (n >= 60 && now.Sub(s.rows[n-60].Received) < time.Minute) ||
 		(n >= 500 && now.Sub(s.rows[n-500].Received) < time.Hour) {
 		return rateLimited
@@ -148,22 +158,29 @@ func (s *store) save(f feedback) error {
 func (s *store) submit(w http.ResponseWriter, r *http.Request) {
 	origin, err := url.Parse(r.Header.Get("Origin"))
 	site := r.Header.Get("Sec-Fetch-Site")
-	if err != nil || (origin.Scheme != "https" && origin.Scheme != "http") || !strings.EqualFold(origin.Host, r.Host) ||
-		origin.User != nil || origin.Path != "" || (site != "" && site != "same-origin") || r.Header.Get("X-Playtest") != "v6" {
+	if err != nil || len(r.Header.Values("Origin")) != 1 || (origin.Scheme != "https" && origin.Scheme != "http") ||
+		!strings.EqualFold(origin.Host, r.Host) || origin.Host == "" || origin.User != nil ||
+		origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" ||
+		(site != "" && site != "same-origin") || r.Header.Get("X-Playtest") != "v6" {
 		http.Error(w, "same-origin submissions only", 403)
 		return
 	}
-	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" {
+	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" ||
+		len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Encoding") != "" {
 		http.Error(w, "expected JSON", 415)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 6400))
+	if r.ContentLength > maxFeedbackBytes {
+		http.Error(w, "invalid body", 413)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFeedbackBytes))
 	if err != nil {
 		http.Error(w, "invalid body", 413)
 		return
 	}
 	var f feedback
-	dec := json.NewDecoder(strings.NewReader(string(body)))
+	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&f) != nil || dec.Decode(new(any)) != io.EOF {
 		http.Error(w, "invalid JSON", 400)
@@ -177,6 +194,9 @@ func (s *store) submit(w http.ResponseWriter, r *http.Request) {
 	if err = s.save(f); errors.Is(err, rateLimited) {
 		w.Header().Set("Retry-After", "60")
 		http.Error(w, "try again later", 429)
+		return
+	} else if errors.Is(err, feedbackFull) {
+		http.Error(w, "feedback collection paused", http.StatusServiceUnavailable)
 		return
 	} else if err != nil {
 		log.Printf("feedback storage: %v", err)

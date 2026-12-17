@@ -6,19 +6,19 @@
 <meta name="theme-color" content="#091533">
 <title>SLUSH.EXE · V6 Beta · Alpine Drift</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="description" content="Roll through a Christmas village, launch off snowy ridges and bury six rivals in snowballs. Try SLUSH.EXE in your desktop browser.">
+<meta name="description" content="Roll through a Christmas village, launch off snowy ridges and bury six rivals in snowballs. Steer, collect lamps and turn gifts into Blizzard shots.">
 <meta property="og:title" content="SLUSH.EXE · Alpine Drift Beta">
-<meta property="og:description" content="Get big. Lose control. Wreck the village. A 2½-minute snowball free-for-all for your desktop browser.">
+<meta property="og:description" content="Get big. Lose control. Wreck the village. A 2½-minute snowball free-for-all for your browser.">
 <meta property="og:type" content="website">
 <meta name="delivery" content="online">
-<link rel="icon" href="/favicon.svg">
+<link rel="icon" href="/play/favicon.svg">
 <meta property="og:image" content="/play/cover.png">
 <link rel="preload" as="image" href="/play/village.png">
 <link rel="stylesheet" href="/play/game.css">
 <link rel="stylesheet" href="/play/beta.css">
 </head>
 <body>
-<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<svg class="iconDefs" xmlns="http://www.w3.org/2000/svg">
   <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8M19 4q8 8 0 16"/></symbol>
   <symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 9l6 6m0-6-6 6"/></symbol>
   <symbol id="wide" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
@@ -62,7 +62,11 @@
   </div>
   <div id="meterDash"><button id="dash" title="Dash (Shift)" aria-label="Dash"><svg><use href="#bolt"/></svg><span id="ready"></span></button><small id="dashKey">DASH</small></div>
   <div id="stick"><div></div></div>
-  <button id="toss">THROW</button>
+  <button id="reserve" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="Fill the lamps, then collect a gift. Switch Ultra on or off with Space or a tap.">
+   <span id="rack"><svg aria-hidden="true" viewBox="0 0 18 22"><path d="M9 1v2M2 7l7-4 7 4H2Zm2 0 2 9h6l2-9M9 16v5M6 21h6"/></svg>LAMPS <b id="lampCount">0/1</b></span>
+   <span id="ammo">ULTRA <b id="ultraCount">×0</b></span>
+   <span id="ultraKey">FIND A LAMP</span>
+  </button>
   <div id="fps"></div><div id="news"></div>
  </div>
  <div id="veil" hidden>
@@ -70,7 +74,7 @@
    <div class="kicker" id="above"></div>
    <h2 id="dialogTitle"></h2>
    <button type="button" class="feedbackLink" data-feedback id="panelFeedback">Give feedback</button>
-   <p class="betaIntro">Outscore six computer rivals in 2½ minutes, or explore in Free roam. Head straight through the square for your first jump.</p>
+   <p class="betaIntro">Outscore six rivals in 2½ minutes or explore in Free roam.</p>
    <div id="description"></div>
    <div class="row"><button class="go" id="continue"><span>Resume</span></button><button class="minor" id="home"><span>Title screen</span></button></div>
   </section>

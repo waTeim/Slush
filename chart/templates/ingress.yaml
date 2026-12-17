@@ -1,0 +1,46 @@
+{{- if not (kindIs "bool" .Values.ingress.enabled) }}
+{{- fail "ingress.enabled must be true or false" }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+{{- $name := include "slush.fullname" . }}
+{{- $host := required "Set ingress.host (GAME_HOST) when enabling ingress" (.Values.ingress.host | trim) }}
+{{- $issuer := required "Set ingress.clusterIssuer to the existing cert-manager ClusterIssuer" .Values.ingress.clusterIssuer }}
+{{- $annotations := deepCopy .Values.ingress.annotations }}
+{{- if eq .Values.ingress.className "nginx" }}
+{{- $annotations = merge $annotations (dict
+  "nginx.ingress.kubernetes.io/ssl-redirect" "true"
+  "nginx.ingress.kubernetes.io/proxy-body-size" "8k"
+  "nginx.ingress.kubernetes.io/limit-connections" "20"
+  "nginx.ingress.kubernetes.io/limit-rps" "20") }}
+{{- end }}
+{{- $_ := set $annotations "cert-manager.io/cluster-issuer" $issuer }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ $name }}
+  labels:
+    {{- include "slush.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ default (printf "%s-tls" $name) .Values.ingress.tlsSecret | quote }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          {{- /* Keep the probes and all other paths outside the public route. */}}
+          {{- range $path := list "/" "/play" "/api/feedback" }}
+          - path: {{ $path | quote }}
+            pathType: {{ ternary "Prefix" "Exact" (eq $path "/play") }}
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+          {{- end }}
+{{- end }}
