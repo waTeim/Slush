@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {BOUND_X,BOUND_Z,newRound,step,runStart,throwAt,updateBalls,parcelPos,planePos,dash,DURATION,level,elevation}=require('../src/play/physics.js');
+const {BOUND_X,BOUND_Z,newRound,step,runStart,throwAt,updateBalls,parcelPos,planePos,dash,DURATION,KING_GIFTS,level,elevation}=require('../src/play/physics.js');
 let seed=218907;Math.random=()=>((seed=seed*16807%2147483647)/2147483647);
 const idle={x:0,z:0};
 function tick(g,n,move=idle){for(let i=0;i<n;i++)step(g,1/90,move)}
@@ -73,7 +73,11 @@ for(let j=0;j<6;j++){
     assert(p.y+rise(Math.max(0,p.vy))<=maxApex)
    }else assert.equal(p.y,floor)
   }
-  assert(g.balls.length<300&&g.tracks.length<400&&g.pickups.length<=2)
+  assert(g.balls.length<300&&g.tracks.length<400);
+  // Sleigh presents and royal gifts can now land in the same round.
+  const royal=g.pickups.filter(d=>d.royal).length;
+  assert(g.pickups.length-royal<=2);
+  assert(royal<=(g.kings?KING_GIFTS:0))
  }
  assert.equal(g.number,free?18:11);
  assert(me.points>0&&me.breaks>0&&g.peak>1);

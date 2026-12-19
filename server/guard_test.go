@@ -80,6 +80,7 @@ func TestBudgetsRecoverAndStayBounded(t *testing.T) {
 		{"GET", "/unknown", 80, 50 * time.Millisecond},
 		{"GET", "/play/cover.png", 18, time.Second},
 		{"POST", "/api/feedback", 8, 30 * time.Second},
+		{"POST", "/api/leaderboard", 16, 5 * time.Second},
 	} {
 		now := time.Unix(1000, 0)
 		l := limiter{clients: make(map[netip.Addr]*budget)}

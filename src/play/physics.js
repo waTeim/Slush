@@ -10,7 +10,7 @@ const PROJECTILE_LIMIT=300;
 const CRASHES_TO_SPLIT=3, MERGE_GRACE=1.5, MERGED_TURN=.75;
 const SCALE_PER_EXTRA_HEAD=.8;
 const MAGNET_REACH=4.5, BALL_CHARGE_TIME=1, SHOCK_RADIUS=12, LEAP_SPEED=13;
-const KING_TIME=8, KING_GIFTS=24, KING_STRIKES=6;
+const KING_CHARGE_TIME=10, KING_TIME=8, KING_GIFTS=24, KING_STRIKES=6;
 const powers={
  king:{title:'King of Christmas',color:'#ffdb55'},
  leap:{title:'Giant Leap',color:'#53f9ff'},
@@ -170,7 +170,7 @@ function grow(g,p,amount){
 function body(i,x,z){
  return {i,x,z,vx:0,vz:0,y:elevation(x,z),vy:0,air:false,jumpLock:0,jumps:0,lamps:0,lampsTaken:0,ultras:0,ultrasFired:0,shields:0,shieldsUsed:0,shielded:false,armed:false,
  mass:.24,points:0,hit:0,cool:0,arm:0,dash:0,boost:0,
- crew:null,host:null,crashesLeft:0,grace:0,merges:0,maxHeads:1,ballCharge:0,leaping:false,
+ crew:null,host:null,kingAt:null,crashesLeft:0,grace:0,merges:0,maxHeads:1,ballCharge:0,leaping:false,
  direction:'',vote:0,leapHits:0,ballHits:0,kingHits:0,kingGifts:0,
  speed:0,reversing:false,lean:0,heading:0,crash:0,breaks:0,chain:0,ice:false,drift:0,skid:0,roll:0,wobble:0,wait:0,tx:x,tz:z,face:i?Math.PI:0,armSpan:.32,power:null,active:0};
 }
@@ -241,7 +241,10 @@ function message(g,s,dur=1.5){g.toast=s;g.until=g.time+dur}
 function localDriver(g){return g.people[g.seat??0]}
 function localBody(g){const p=localDriver(g);return p.host||p}
 function human(p){return p.human??(p.i===0)}
-function driverName(g,p){return g.online&&!p.i?'Frost':teams[p.i][0]}
+function driverName(g,p){
+ if(g.online&&p.human&&p.nickname)return p.nickname;
+ return g.online&&!p.i?'Frost':teams[p.i][0]
+}
 function closeTo(g,x,z,d=33){
  if(g.emit)return true; // Each receiver culls the shared effects around its own camera.
  const p=localBody(g);return hypot(p.x-x,p.z-z)<d
@@ -278,27 +281,28 @@ function callMove(g,kind){
  g.callTimes[kind]=g.time
 }
 function hasReserve(p){return p.ultras>0||p.shields>0}
-function kingNeeds(p){
- const needs=[];
- if(members(p).length<3)needs.push('3 heads');
- if(p.lamps<lampCapacity(p))needs.push('lamps');
- if(!p.ultras)needs.push('shots');
- if(!p.shields)needs.push('shield');
- return needs.join(' + ')
-}
-function castKing(g,p=localDriver(g)){
- if(g.storm||(!g.free&&g.time>=DURATION))return false;
- const need=kingNeeds(p);
- if(need){cue(g,p,'message','King of Christmas needs '+need);return false}
- p.lamps=p.shields=p.ultras=0;p.armed=false;
- // Only the caster pays. The original heads retain lightning credit
- // after a split, just as they do for an in-flight Wrecking Ball.
- g.storm={start:g.time,caster:p.i,crew:members(p).slice(),falling:[],dropped:0,strikes:0,bolt:null};
+// The countdown belongs to a giant, not a particular head. Resolve it
+// after collisions so a split on the final tick cancels the countdown.
+function updateCrown(g){
+ if(!g.free&&g.time+1e-9>=DURATION)return;
+ let ready=null;
+ for(const body of g.people){
+  if(!body.crew)continue;
+  if(body.crew.length<3||!body.crew.some(human)){body.kingAt=null;continue}
+  body.kingAt??=g.time+KING_CHARGE_TIME;
+  // One sky per village. A second giant keeps its place while it stays fused.
+  if(body.kingAt<=g.time+1e-9&&(!ready||body.kingAt<ready.kingAt))ready=body
+ }
+ if(!ready||g.storm)return;
+ ready.kingAt=g.time+KING_CHARGE_TIME;
+ // Follow a human even when a bot is the lead head. Credit the original
+ // crew for all six strikes, including any that land after a split.
+ const p=ready.crew.find(human);
+ g.storm={start:g.time,caster:p.i,crew:ready.crew.slice(),falling:[],dropped:0,strikes:0,bolt:null};
  g.kings++;
  if(g.emit)g.emit(null,'call','king');else callMove(g,'king');
  g.sound('king');
- g.visual('wave',p.x,.1,p.z,'king');
- return true
+ g.visual('wave',p.x,.1,p.z,'king')
 }
 function dash(g,dx,dz,driver=g.people[0]){
  const p=driver.host||driver;
@@ -489,6 +493,12 @@ function registerCrash(p,cooldown){
  if(p.crew)p.crashesLeft--
 }
 function canSmash(p,o){return !!p.crew||level(p)>=o.need}
+function softened(o){return o.frost>=2}
+function smash(g,p,o){
+ o.down=29;o.frost=o.thaw=o.tremor=0;
+ for(const driver of members(p))driver.breaks++;
+ if(closeTo(g,o.x,o.z))g.visual('break',o.x,elevation(o.x,o.z)+.6,o.z,o.k)
+}
 function crash(g,p,o,nx,nz){
  const heavy=solid(o),before=level(p),canBreak=canSmash(p,o);
  // Check impact speed before a reversing skater stops against the wall.
@@ -499,9 +509,10 @@ function crash(g,p,o,nx,nz){
   return
  }
  if(canBreak){
-  o.down=29;o.frost=o.thaw=o.tremor=0;
-  for(const driver of members(p))driver.breaks++;
-  if(closeTo(g,o.x,o.z))g.visual('break',o.x,elevation(o.x,o.z)+.6,o.z,o.k)
+  // Two hits soften the obstacle for a skater already big enough to smash it.
+  const safe=softened(o);
+  smash(g,p,o);
+  if(safe)return
  }
  // Ordinary dashes already evade projectiles and coal. A shield also
  // absorbs the whole impact, without bypassing the level gate above.
@@ -583,27 +594,49 @@ function throwAt(g,p,q,ground=false){
  cue(g,giant?crew:p,'sound',power||'toss');
  return true
 }
-// All skaters use the same world-space targeting. Favor nearby rivals in
-// the direction of travel, then finish packing nearby scenery.
+// Look a little over a second ahead, with room for three throws and their
+// flight time. Use the full width of a giant, including for its passengers.
+function firingPath(p){
+ const bearing=p.reversing?p.heading+Math.PI:p.heading;
+ return {dx:sin(bearing),dz:cos(bearing),r:radius(p),reach:clamp(p.speed*1.25,10,24)}
+}
+function contactDistance(p,o,path){
+ if(!p.speed)return Infinity;
+ const x=o.x-p.x,z=o.z-p.z;
+ const ahead=x*path.dx+z*path.dz,side=x*path.dz-z*path.dx,r=path.r+o.r;
+ if(ahead<=0||abs(side)>=r)return Infinity;
+ // First contact with the near edge, not the centre of the building.
+ const gap=Math.max(0,ahead-sqrt(r*r-side*side));
+ if(gap>path.reach)return Infinity;
+ if(p.air){
+  const t=gap/p.speed;
+  if(p.y+p.vy*t-8.5*t*t>elevation(o.x,o.z)+heightOf(o))return Infinity
+ }
+ return gap
+}
 function autoFire(g,p){
  if(p.cool||p.boost)return;
- const bearing=p.reversing?p.heading+Math.PI:p.heading;
- const dx=sin(bearing),dz=cos(bearing);
- let target=null,best=Infinity;
+ const path=firingPath(p),{dx,dz}=path;
+ let rival=null,best=Infinity;
  for(const q of g.people){
   if(!canHit(p,q))continue;
   const d=distance(p,q);
   if(d>32)continue;
   const cost=d-.35*((q.x-p.x)*dx+(q.z-p.z)*dz);
-  if(cost<best){target=q;best=cost}
+  if(cost<best){rival=q;best=cost}
  }
- if(!target)for(const o of g.world){
+ let obstacle=null,first=Infinity,scenery=null;
+ for(const o of g.world){
   if(!canPack(o)||o.thaw||abs(o.x-p.x)>32||abs(o.z-p.z)>32)continue;
-  const d=distance(p,o);
-  if(d>32)continue;
-  const cost=d-.35*((o.x-p.x)*dx+(o.z-p.z)*dz)-3*(o.frost||0);
-  if(cost<best){target=o;best=cost}
+  const d2=(o.x-p.x)**2+(o.z-p.z)**2;
+  if(d2>32*32)continue;
+  const gap=contactDistance(p,o,path);
+  if(gap<first){first=gap;obstacle=o}
+  if(rival||obstacle)continue;
+  const cost=sqrt(d2)-.35*((o.x-p.x)*dx+(o.z-p.z)*dz)-3*(o.frost||0);
+  if(cost<best){scenery=o;best=cost}
  }
+ const target=obstacle||rival||scenery;
  if(g.online)p.aim=target;
  else if(!p.i)g.aim=target;
  if(!target)return;
@@ -697,6 +730,10 @@ function merge(g,p,q){
  p.y=Math.max(elevation(p.x,p.z),p.y,q.y);
  for(const k of ['boost','dash','jumpLock','crash'])p[k]=Math.max(p[k],q[k]);
  p.crashesLeft=Math.min(p.crashesLeft||CRASHES_TO_SPLIT,q.crashesLeft||CRASHES_TO_SPLIT);
+ // A newly joined lower-numbered seat can become the host. Carry the
+ // earlier countdown across the handoff without adding the timers together.
+ if(q.kingAt!==null&&(p.kingAt===null||q.kingAt<p.kingAt))p.kingAt=q.kingAt;
+ q.kingAt=null;
  // Always replace the array. In-flight shots retain their original crew.
  p.crew=crew;
  for(const driver of crew){
@@ -715,7 +752,7 @@ function merge(g,p,q){
 function split(g,p){
  const crew=p.crew;
  syncCrew(p);
- p.crew=null;p.crashesLeft=0;p.ballCharge=0;p.leaping=false;
+ p.crew=null;p.kingAt=null;p.crashesLeft=0;p.ballCharge=0;p.leaping=false;
  for(const q of crew){
   q.host=null;q.ballCharge=0;q.grace=MERGE_GRACE;q.direction='';q.vote=0
  }
@@ -812,6 +849,10 @@ function packSnow(g,o,s){
   cue(g,player,'visual','avalanche',o.x,top,o.z);
   if(g.emit)g.visual('flurry',o.x,top,o.z,player.i);
  }else if(nearby)g.visual('flurry',o.x,top,o.z);
+ // Only clear the shooter's route. A shower off to the side still leaves
+ // the scenery in place, even when caught in a Blizzard's blast.
+ const body=player.host||player;
+ if(contactDistance(body,o,firingPath(body))<Infinity)smash(g,body,o);
  const n=solid(o)?18:12;
  const origin=Math.atan2(s.vx,s.vz);
  for(let i=0;i<n;i++){
@@ -1114,6 +1155,7 @@ function step(g,dt,input){
   if(!p.crashesLeft)split(g,p);
   else if(p.crash)syncCrew(p)
  }
+ updateCrown(g);
  follow(g,dt)
 }
-if(typeof module!=='undefined')module.exports={members,castKing,kingNeeds,KING_TIME,KING_GIFTS,KING_STRIKES,BALL_CHARGE_TIME,SHOCK_RADIUS,CRASHES_TO_SPLIT,MERGE_GRACE,steerTogether,nextPickup,lampCapacity,toggleReserve,ULTRAS_PER_LAMP,SHIELDS_PER_LAMP,ULTRA_RADIUS,BOUND_X,BOUND_Z,basis,delta,local,roads,follow,newRound,step,runStart,throwAt,dash,steer,turnRate,tag,burst,crash,level,scaleOf,frozen,parcelPos,planePos,updateBalls,grow,accelerate,CRUISE,REVERSE_SPEED,DURATION,elevation,clearance,jumps,solid,canPack,heightOf};
+if(typeof module!=='undefined')module.exports={members,KING_CHARGE_TIME,KING_TIME,KING_GIFTS,KING_STRIKES,BALL_CHARGE_TIME,SHOCK_RADIUS,CRASHES_TO_SPLIT,MERGE_GRACE,steerTogether,nextPickup,lampCapacity,toggleReserve,ULTRAS_PER_LAMP,SHIELDS_PER_LAMP,ULTRA_RADIUS,BOUND_X,BOUND_Z,basis,delta,local,roads,follow,newRound,step,runStart,throwAt,dash,steer,turnRate,tag,burst,crash,level,scaleOf,frozen,parcelPos,planePos,updateBalls,grow,accelerate,CRUISE,REVERSE_SPEED,DURATION,elevation,clearance,jumps,solid,canPack,heightOf};

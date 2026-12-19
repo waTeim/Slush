@@ -37,8 +37,8 @@ settings for rendering and deploying.
 | `INGRESS_ENABLED`, `GAME_HOST` | Set to `true` and a DNS name to enable HTTPS. |
 | `INGRESS_CLASS`, `CLUSTER_ISSUER`, `TLS_SECRET` | Default to `nginx`, `letsencrypt` and `<fullname>-tls`. |
 
-The optional Ingress routes only the exact paths `/`, `/api/feedback` and `/api/village`
-and the `/play` prefix to the game's HTTP port. Kubernetes probes reach the
+The optional Ingress routes the exact paths `/`, `/api/feedback`, `/api/village`
+and `/api/leaderboard` and the `/play` prefix to the game's HTTP port. Kubernetes probes reach the
 pod directly. The inbox stays on loopback. The chart requests a certificate
 for the configured hostname using an existing cert-manager ClusterIssuer.
 
@@ -48,6 +48,12 @@ upgrade headers at any additional proxy. No extra port or outbound connection
 is needed. Keep one replica so every client reaches the same in-memory
 village. A rollout ends the current match. Check the new route by choosing
 **Join village** from two browsers and confirming **2/7 online**.
+
+For V7.0 Beta 2, upgrade the image and chart together so the public host
+serves `/api/leaderboard`. Nicknames and scores live in `/data/leaderboard.json`
+on the existing feedback claim. No new volume, port or database is needed.
+Join with a nickname, finish a round and refresh the page to check that
+**Leaderboard** shows your personal best.
 
 ## Isolate the game
 
@@ -147,8 +153,9 @@ before relying on pod selectors. Test the HTTPS route separately.
    this release with `networkPolicy.denyEgress: true`. Verify the network
    plugin enforces it and check for other policies that allow egress. Watch
    disk space and inodes on the feedback claim. At 10,000 entries, submissions
-   pause. To resume, stop the single writer, back up and archive older JSON
-   files outside the live directory, then restart it to rebuild the index.
+   pause. To resume, stop the single writer, back up the claim and archive
+   older feedback files outside the live directory. Leave `leaderboard.json`
+   in place and restart the game to rebuild the inbox index.
 5. **Roll out a fresh image.** Docker builds refresh the Go builder with
    `--pull`. Choose a new version tag, set the same image in your Helm values
    and check `make render`. Replacing a `latest` tag alone leaves a running

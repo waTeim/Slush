@@ -2,5 +2,5 @@ apiVersion: v2
 name: slush
 description: SLUSH.EXE Alpine Drift game and feedback server
 type: application
-version: 0.1.3
-appVersion: "7.0.0-beta.1"
+version: 0.1.4
+appVersion: "7.0.0-beta.2"

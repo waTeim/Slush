@@ -5,7 +5,7 @@ RUN go mod download
 COPY server/ ./server/
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=7.0.0-beta.1
+ARG VERSION=7.0.0-beta.2
 RUN mkdir -p /out/data && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=$VERSION" -o /out/slush ./server
 
 FROM node:22-alpine

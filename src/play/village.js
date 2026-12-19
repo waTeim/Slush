@@ -1,12 +1,69 @@
 'use strict';
 // The hosted game sends only the driving intent and button edges. All clients
 // receive the same world, including the seat currently driving each head.
-$('join').onclick=()=>preparePlay('village');
+const nickname=$('nickname'),scoresDialog=$('scores');
+let savedName='',edited=false;
+nickname.oninput=()=>{edited=true;setText('nameStatus','')};
+nickname.onkeydown=e=>{
+ e.stopPropagation();
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('join').click()}
+};
+$('join').onclick=()=>{
+ nickname.blur();
+ setText('nameStatus','');
+ preparePlay('village')
+};
 addEventListener('pagehide',()=>{if(villageLink)mode('title')});
 
-function villageRoster(){
- return order().map(p=>lineHTML(driverName(g,p)+(p===localDriver(g)?' · You':p.human?' · Live':' · Bot'),
-  p.points+' pts',p===localDriver(g)?'me':'')).join('')
+async function readScores(){
+ const response=await fetch('/api/leaderboard',{cache:'no-store'});
+ if(!response.ok)throw new Error('Leaderboard unavailable');
+ return response.json()
+}
+// Never replace what someone typed while the first request was in flight.
+readScores().then(({me})=>{
+ if(!edited)nickname.value=savedName=me.name
+}).catch(()=>{}); // Guests and local games still work without the board.
+
+scoresDialog.onkeydown=e=>e.stopPropagation();
+$('closeScores').onclick=()=>scoresDialog.close();
+$('showScores').onclick=async()=>{
+ const rows=$('scoreRows'),personal=$('personalBest');
+ rows.textContent='Loading…';personal.textContent='';
+ scoresDialog.showModal();scoresDialog.scrollTop=0;
+ try{
+  const {top,me,best}=await readScores();
+  if(me.name)personal.textContent=me.name+' · All-time best '+best+(me.rank?' · #'+me.rank+' this week · '+me.score+' pts':'');
+  rows.textContent=top.length?'':'No scores yet. Set the first one!';
+  for(const {rank,name,score} of top){
+   const row=document.createElement('div');
+   row.className=name===me.name?'line me':'line';
+   for(const [tag,value] of [['strong','#'+rank],['span',name],['b',score+' pts']]){
+    const el=document.createElement(tag);el.textContent=value;row.append(el)
+   }
+   rows.append(row)
+  }
+ }catch{rows.textContent='Leaderboard unavailable. You can still play as a guest.'}
+};
+
+async function roundBest(p){
+ const note=$('roundBest');
+ if(!note)return;
+ note.textContent='You earned '+p.earned+' pts';
+ try{
+  const {me,best}=await readScores();
+  if(me.name!==p.nickname)return;
+  if(me.rank)note.textContent+=' · #'+me.rank+' this week';
+  note.textContent+=' · All-time best '+best
+ }catch{note.textContent+=' · Leaderboard unavailable'}
+}
+
+function villageRoster(showYou=true){
+ return order().map(p=>{
+  const you=showYou&&p===localDriver(g);
+  const name=driverName(g,p).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  return lineHTML(name+(you?' · You':p.human?' · Live':' · Bot'),p.points+' pts',you?'me':'')
+ }).join('')
 }
 
 function applyVillageFrame(data,fresh){
@@ -52,8 +109,9 @@ function applyVillageFrame(data,fresh){
  }
 }
 
-function joinVillage(){
+async function joinVillage(){
  audioOn();
+ const name=nickname.value.trim();
  let socket,heartbeat,seat,round,lastPacket=performance.now(),lastSent=0,lastInput='',lastRoster=0,data;
  let buttons={};
  function leave(){
@@ -69,6 +127,12 @@ function joinVillage(){
   panel('disconnected','Public village',full?'Village full':round?'Connection lost':'Couldn’t connect',
    full?'<p>All seven snowmen have players. Try again when a seat opens up.</p>':
     '<p>Check your connection and try again. Solo and Free roam are still available.</p>','Try again')
+ }
+ function nameError(message){
+  if(villageLink!==link)return;
+  mode('title');
+  setText('nameStatus',message);
+  nickname.focus()
  }
  function send(force=false){
   if(villageLink!==link||!data||socket.readyState!==WebSocket.OPEN||socket.bufferedAmount>1024)return;
@@ -108,17 +172,37 @@ function joinVillage(){
   }
  };
  villageLink=link;
- panel('joining','Public village','Joining…','<p>Take over a bot, including its score and gifts. The next round starts automatically.</p>','');
+ panel('joining','Public village','Joining…','<p>Take over a bot and its gifts. Only points you earn count toward the weekly board.</p>','');
+ if(name&&name!==savedName){
+  try{
+   const response=await fetch('/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name}),signal:AbortSignal.timeout(8000)});
+   if(!response.ok)return nameError(response.status===400||response.status===409?await response.text():
+    'Can’t save that nickname right now. Leave it blank to play as a guest.');
+   if(villageLink!==link)return;
+   savedName=nickname.value=name
+  }catch{return nameError('Couldn’t save your name. Leave it blank to play as a guest.')}
+ }
  try{
   const url=new URL('/api/village',location.href);
+  if(name)url.searchParams.set('named','1');
   url.protocol=location.protocol==='https:'?'wss:':'ws:';
+  lastPacket=performance.now();
   socket=new WebSocket(url)
  }catch{fail();return}
  heartbeat=setInterval(()=>{
   if(performance.now()-lastPacket>8000){fail();return}
   send()
  },400);
- socket.onclose=e=>fail(e.code===4001);
+ socket.onclose=e=>{
+  if(villageLink!==link)return;
+  if(e.code===4002){
+   savedName='';
+   return nameError('Your nickname needs cookies. Leave it blank to play as a guest.')
+  }
+  if(e.code===4003)return nameError('Already playing in another tab. Leave your name blank to join as a guest.');
+  fail(e.code===4001)
+ };
  socket.onmessage=e=>{
   if(villageLink!==link)return;
   const next=JSON.parse(e.data);
@@ -136,9 +220,12 @@ function joinVillage(){
   applyVillageFrame(data,fresh);
   if(data.remaining){
    if(state==='play'){
-    const board=order(),winner=board[0],tie=winner.points===board[1].points;
+    const board=order(),winner=board[0],tie=winner.points===board[1].points,me=localDriver(g);
+    const ranked=!fresh&&me.nickname;
     sound('over');
-    panel('results','Public village',tie?'Draw!':winner===localDriver(g)?'You win!':driverName(g,winner)+' wins!',villageRoster(),'')
+    panel('results','Public village',fresh?'Next round soon':tie?'Draw!':winner===me?'You win!':driverName(g,winner)+' wins!',
+     (ranked?'<div id="roundBest"></div>':'')+villageRoster(!fresh),'');
+    if(ranked)roundBest(me)
    }
    if(state==='results')setText('above','Next round in '+data.remaining+'s')
   }else if(fresh&&state==='play'){

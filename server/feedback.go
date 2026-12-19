@@ -134,12 +134,20 @@ func (s *store) save(f feedback) error {
 		return rateLimited
 	}
 	e := entry{feedback: f, Build: version, Received: now}
-	out, err := os.CreateTemp(s.dir, ".incoming-*")
+	if err := writeJSON(s.dir, f.ID+".json", e); err != nil {
+		return err
+	}
+	s.index(e)
+	return nil
+}
+
+func writeJSON(dir, name string, value any) error {
+	out, err := os.CreateTemp(dir, ".incoming-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(out.Name())
-	if err = json.NewEncoder(out).Encode(e); err == nil {
+	if err = json.NewEncoder(out).Encode(value); err == nil {
 		err = out.Sync()
 	}
 	if closeErr := out.Close(); err == nil {
@@ -148,22 +156,22 @@ func (s *store) save(f feedback) error {
 	if err != nil {
 		return err
 	}
-	if err = os.Rename(out.Name(), filepath.Join(s.dir, f.ID+".json")); err != nil {
-		return err
-	}
-	s.index(e)
-	return nil
+	return os.Rename(out.Name(), filepath.Join(dir, name))
+}
+
+func sameOrigin(r *http.Request) bool {
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	site := r.Header.Get("Sec-Fetch-Site")
+	return err == nil && len(r.Header.Values("Origin")) == 1 && (origin.Scheme == "https" || origin.Scheme == "http") &&
+		strings.EqualFold(origin.Host, r.Host) && origin.Host != "" && origin.User == nil &&
+		origin.Path == "" && origin.RawQuery == "" && !origin.ForceQuery && origin.Fragment == "" &&
+		(site == "" || site == "same-origin")
 }
 
 func (s *store) submit(w http.ResponseWriter, r *http.Request) {
-	origin, err := url.Parse(r.Header.Get("Origin"))
-	site := r.Header.Get("Sec-Fetch-Site")
 	// Keep feedback working in V6 tabs that were open during the rollout.
 	playtest := r.Header.Get("X-Playtest")
-	if err != nil || len(r.Header.Values("Origin")) != 1 || (origin.Scheme != "https" && origin.Scheme != "http") ||
-		!strings.EqualFold(origin.Host, r.Host) || origin.Host == "" || origin.User != nil ||
-		origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" ||
-		(site != "" && site != "same-origin") || (playtest != "v7" && playtest != "v6") {
+	if !sameOrigin(r) || (playtest != "v7" && playtest != "v6") {
 		http.Error(w, "same-origin submissions only", 403)
 		return
 	}

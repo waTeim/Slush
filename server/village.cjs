@@ -4,7 +4,7 @@
 const ticksPerFrame=4, framesBetweenRounds=180; // eight seconds
 const visibleFields=('x y z vx vy vz heading face lean roll wobble speed reversing drift air ice '+
  'arm armSpan hit mass lamps ultras shields points armed shielded power active dash boost '+
- 'human direction ballCharge crashesLeft leaping').split(' ');
+ 'human direction ballCharge crashesLeft leaping kingAt').split(' ');
 const roundNumber=n=>typeof n==='number'?Math.round(n*1000)/1000:n;
 
 function snapshot(g,round,remaining,events){
@@ -13,7 +13,8 @@ function snapshot(g,round,remaining,events){
   if(o.down||o.frost||o.thaw||o.tremor)world.push([i,roundNumber(o.down),o.frost,roundNumber(o.thaw),roundNumber(o.tremor)])
  });
  const people=g.people.map(p=>{
-  const data={host:p.host?.i??null,crew:p.crew?.map(q=>q.i)??null};
+  const data={host:p.host?.i??null,crew:p.crew?.map(q=>q.i)??null,nickname:p.nickname};
+  if(p.nickname)data.earned=p.points-p.inherited;
   for(const k of visibleFields)data[k]=roundNumber(p[k]);
   // Rounding up across an integer would show a level the server has not awarded.
   data.mass=Math.floor(p.mass*1000)/1000;
@@ -28,8 +29,8 @@ function snapshot(g,round,remaining,events){
   stars:g.stars.map(s=>s.taken),pickups:g.pickups,patches:g.patches,events}
 }
 
-function createVillage(physics){
- const {newRound,step,dash,toggleReserve,castKing,DURATION}=physics;
+function createVillage(physics,finish){
+ const {newRound,step,dash,toggleReserve,DURATION}=physics;
  let g,ticks=0,round=0,remaining=0,events=[];
  function emit(...args){events.push(args)}
  function reset(){
@@ -48,21 +49,26 @@ function createVillage(physics){
    if(remaining>0&&--remaining===0)reset();
    const inputs=commands.map((c,i)=>{
     const p=g.people[i];
+    if(remaining)return null; // Freeze names with the final standings.
     if(p.controller!==c?.id){
-     p.controller=c?.id;p.armed=false;p.ballCharge=0;p.wait=0;p.pickup=null
+     p.controller=c?.id;p.armed=false;p.ballCharge=0;p.wait=0;p.pickup=null;
+     p.inherited=p.points
     }
     p.human=!!c;
-    if(!c||remaining)return null;
+    p.nickname=c?.name||'';
+    if(!c)return null;
     const x=c.go?Math.sin(p.heading):0,z=c.go?Math.cos(p.heading):0;
     if(c.ultra)toggleReserve(g,p);
-    if(c.king)castKing(g,p);
     if(c.dash)dash(g,x,z,p);
     return {x,z,turn:c.turn,brake:c.brake}
    });
    if(!remaining){
     for(let j=0;j<ticksPerFrame;j++)step(g,1/90,inputs);
     ticks+=ticksPerFrame;
-    if(ticks>=DURATION*90){g.time=DURATION;remaining=framesBetweenRounds}
+    if(ticks>=DURATION*90){
+     g.time=DURATION;remaining=framesBetweenRounds;
+     finish?.(g.people.map(p=>p.nickname?p.points-p.inherited:0))
+    }
    }
    return snapshot(g,round,Math.ceil(remaining*ticksPerFrame/90),events)
   }
@@ -71,7 +77,8 @@ function createVillage(physics){
 
 module.exports={createVillage};
 if(!module.parent){
- const village=createVillage(require(process.argv[1]));
+ const send=value=>process.stdout.write(JSON.stringify(value)+'\n');
+ const village=createVillage(require(process.argv[1]),send);
  const lines=require('node:readline').createInterface({input:process.stdin});
- lines.on('line',line=>process.stdout.write(JSON.stringify(village.advance(JSON.parse(line)))+'\n'))
+ lines.on('line',line=>send(village.advance(JSON.parse(line))))
 }

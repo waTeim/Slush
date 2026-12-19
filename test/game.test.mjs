@@ -100,41 +100,44 @@ test('a timed round completes with finite positions and sleigh passes', t => {
   assert.ok(game.number > 0);
 });
 
-test('K and the crown cast once, respect pause and clear on restart', () => {
-  for (const trigger of [game => game.press('KeyK'), game => game.click('crown')]) {
-    const game = session();
-    game.begin(4);
-    const g = game.round, p = g.people[0];
-    g.people.length = 3;
-    g.stars = [];
-    g.world = [];
-    g.next = Infinity;
-    for (const q of g.people) Object.assign(q, { x: 0, z: 0, y: 0, mass: 5, cool: Infinity });
-    game.frame(100);
-    game.frame(150);
-    Object.assign(p, { lamps: 3, ultras: 1, shields: 1 });
-    game.press('KeyK', true);
-    game.press('Escape');
-    trigger(game);
-    assert.equal(g.storm, null);
-    assert.equal(p.lamps, 3);
-    game.press('Escape');
-    trigger(game);
-    assert.equal(g.kings, 1);
-    assert.equal(g.call.kind, 'king');
-    assert.equal(p.lamps + p.ultras + p.shields, 0);
-    game.frame(200); // The first frame after resume sets the clock origin.
-    game.frame(250);
-    assert.equal(g.storm.dropped, 1);
-    game.press('Escape');
-    const paused = g.time;
-    game.frame(5000);
-    assert.equal(g.time, paused);
-    game.begin(5);
-    assert.equal(game.round.storm, null);
-    assert.equal(game.round.kings, 0);
-    assert.equal(game.round.people[0].kingGifts, 0);
-  }
+test('automatic crown counts down on the match clock, respects pause and resets on restart', () => {
+  const game = session();
+  game.begin(4);
+  const g = game.round, p = g.people[0];
+  g.people.length = 3;
+  g.stars = [];
+  g.world = [];
+  g.next = Infinity;
+  for (const q of g.people) Object.assign(q, { x: 0, z: 0, y: 0, mass: 5, cool: Infinity });
+  game.frame(100);
+  game.frame(150);
+  assert.equal(game.element('crown').hidden, false);
+  assert.equal(game.element('kingStatus').textContent, 'Storm in 10.0 s');
+  Object.assign(p, { lamps: 3, ultras: 1, shields: 1 });
+  game.press('KeyK');
+  assert.equal(g.storm, null);
+  game.press('Escape');
+  game.frame(20000);
+  assert.equal(g.storm, null);
+  game.press('Escape');
+  for (let t = 20000; t <= 29950; t += 50) game.frame(t);
+  assert.equal(game.element('kingStatus').textContent, 'Storm in 0.1 s');
+  assert.equal(g.storm, null);
+  game.frame(30000);
+  assert.equal(g.kings, 1);
+  assert.equal(g.call.kind, 'king');
+  assert.deepEqual([p.lamps, p.ultras, p.shields], [3, 1, 1]);
+  assert.equal(g.storm.dropped, 1);
+  assert.match(game.element('kingStatus').textContent, /0\/6 strikes/);
+  game.press('Escape');
+  const paused = g.time;
+  game.frame(50000);
+  assert.equal(g.time, paused);
+  game.begin(5);
+  assert.equal(game.element('crown').hidden, true);
+  assert.equal(game.round.storm, null);
+  assert.equal(game.round.kings, 0);
+  assert.equal(game.round.people[0].kingAt, null);
 });
 
 test('Space and the Ultra button switch once, pause safely and reset each round', () => {
@@ -372,7 +375,7 @@ test('all three Dash controls launch a giant leap and spend only one armed shiel
 });
 
 test('fusion, Wrecking Ball and King of Christmas play through the game mixer', () => {
-  const voices = [], thunder = [];
+  const voices = [], thunder = [], bells = [];
   const param = () => ({ setValueAtTime() {}, setTargetAtTime() {}, exponentialRampToValueAtTime() {} });
   const node = () => ({ connect(dest) { this.output = dest; } });
   class Audio {
@@ -395,6 +398,11 @@ test('fusion, Wrecking Ball and King of Christmas play through the game mixer', 
         stop() { this.stopped = true; },
         start() {
           if (!this.onended) return; // Noise for impacts and throws
+          if (this.output.output.output === output) {
+            assert.equal(this.output.gain.value, 1);
+            bells.push(this);
+            return;
+          }
           assert.equal(this.output.output.gain.value, 1);
           assert.equal(this.output.output.output.output, output);
           if (this.output.gain.value === .85) thunder.push(this);
@@ -430,39 +438,59 @@ test('fusion, Wrecking Ball and King of Christmas play through the game mixer', 
   Object.assign(third, { x: p.x, y: p.y, z: p.z, grace: 0 });
   game.frame(1850);
   assert.ok(p.crew.length >= 3);
-  Object.assign(p, { lamps: sim.lampCapacity(p), ultras: 1, shields: 1 });
-  game.press('KeyK');
+  p.kingAt = g.time + 1 / 90;
+  game.frame(1875);
   assert.equal(g.call.kind, 'king');
+  assert.equal(game.element('callJP').textContent, '聖夜の王…');
+  assert.equal(game.element('callEN').textContent, 'The King of the Holy Night…');
   assert.equal(voices.length, 4);
   assert.notEqual(voices.at(-1).buffer, shout.buffer);
+  assert.equal(bells.length, 1);
+  const rms = (buffer, start, end) => {
+    const samples = buffer.getChannelData(0).slice(start * buffer.sampleRate, end * buffer.sampleRate);
+    return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+  };
+  const swell = bells[0].buffer;
+  assert.ok(swell.getChannelData(0).every(x => Number.isFinite(x) && Math.abs(x) <= 1));
+  assert.ok(rms(swell, 0, .6) > .005);
+  assert.ok(rms(swell, 1, 1.5) > 1.5 * rms(swell, 0, .6));
+  assert.ok(rms(swell, 2.1, 2.5) > 2 * rms(swell, 1, 1.5));
+  assert.ok(rms(swell, 2.9, 3) < .001);
   for (let t = 1900; t <= 2900; t += 50) game.frame(t);
   assert.equal(g.storm.strikes, 1);
+  assert.equal(game.element('callJP').textContent, '聖夜の王…');
+  for (let t = 2950; t <= 3200; t += 50) game.frame(t);
+  assert.equal(game.element('callJP').textContent, '降臨！');
+  assert.equal(game.element('callEN').textContent, 'Descends!');
   assert.equal(voices.length, 4);
   assert.equal(thunder.length, 1);
   const clip = thunder[0].buffer, pcm = clip.getChannelData(0);
   assert.ok(pcm.every(x => Number.isFinite(x) && Math.abs(x) <= 1));
-  const rms = (start, end) => {
-    const samples = pcm.slice(start * clip.sampleRate, end * clip.sampleRate);
-    return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
-  };
-  assert.ok(rms(0, .08) > .15, 'sharp initial crack');
-  assert.ok(rms(1.2, 1.8) > .03, 'rumble lasts into the next bolt');
-  assert.ok(rms(2.35, 2.4) < .01, 'tail fades to silence');
+  assert.ok(rms(clip, 0, .08) > .15, 'sharp initial crack');
+  assert.ok(rms(clip, 1.2, 1.8) > .03, 'rumble lasts into the next bolt');
+  assert.ok(rms(clip, 2.35, 2.4) < .01, 'tail fades to silence');
   game.press('Escape');
   assert.ok(thunder[0].stopped);
+  assert.ok(bells[0].stopped);
   game.click('voiceTest');
   assert.equal(voices.length, 5);
   assert.equal(voices.at(-1).buffer, shout.buffer);
   voices.at(-1).onended();
   game.press('Escape');
-  for (let t = 2950; t <= 10000; t += 50) game.frame(t);
+  for (let t = 3250; t <= 10000; t += 50) game.frame(t);
   assert.equal(g.storm, null);
   assert.equal(thunder.length, 6);
   assert.ok(thunder.every(source => source.buffer === clip));
   assert.ok(thunder.at(-1).playbackRate.value < thunder[0].playbackRate.value);
   assert.ok(new Set(thunder.map(source => source.playbackRate.value)).size > 1);
+  assert.equal(bells.length, 1);
+  g.sound('king');
+  assert.equal(bells[1].buffer, swell);
   game.press('KeyM');
+  assert.ok(bells[1].stopped);
   assert.ok(thunder.at(-1).stopped);
+  g.sound('king');
+  assert.equal(bells.length, 2);
   g.sound('lightning', 0);
   assert.equal(thunder.length, 6);
 });

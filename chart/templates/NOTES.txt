@@ -11,4 +11,4 @@ For the private feedback inbox, open http://127.0.0.1:9090/inbox while this comm
 
   kubectl --namespace {{ .Release.Namespace }} port-forward --address 127.0.0.1 deployment/{{ $name }} 9090:9090
 
-Feedback is stored on claim {{ include "slush.feedbackClaim" . }}.
+Feedback and the leaderboard are stored on claim {{ include "slush.feedbackClaim" . }}.

@@ -59,7 +59,7 @@ for(const kind of Object.keys(calls)){
  assert(pcm.every((x,i)=>x===original.readInt16LE(i*2)/32768));
  assert(clip.duration>.45&&clip.duration<=(['giant','king'].includes(kind)?2.2:1.32));
  assert(Math.sqrt(pcm.reduce((sum,x)=>sum+x*x,0)/pcm.length)>.12,kind);
- assert.equal(mix,.09);assert.equal(thunder,.32);
+ assert.equal(mix,kind==='king'?.05:.09);assert.equal(thunder,kind==='king'?.18:.32);
  src.onended();assert.equal(mix,.53);assert.equal(thunder,.85);
  bank.set(kind,clip)
 }
@@ -80,7 +80,7 @@ for(const kind of Object.keys(calls)){
  assert.equal(starts.length,n+1);
  const line=starts.at(-1);
  assert.equal(line.voice,local);assert.equal(line.lang,'ja-JP');
- assert.equal(line.volume,1);assert.equal(mix,.09);
+ assert.equal(line.volume,1);assert.equal(mix,kind==='king'?.05:.09);
  if(kind==='giant')assert.equal(line.text,'リーローーイ！ジェンキーーンス！');
  else if(kind==='king')assert.equal(line.text,'せいやのおう、こうりん！');
  else if(kind==='start')assert.equal(line.text,'いくぞ！');

@@ -56,3 +56,36 @@
  #landing .row button{font-size:clamp(.75rem,2.5vw,.94rem);padding-inline:10px}
  #landing #join svg{display:none}
 }
+
+/* The nickname belongs to the public village. Local modes ignore it. */
+.villageName{display:flex;align-items:stretch;gap:9px;max-width:370px;margin:0 0 16px}
+#nickname,#showScores{border:1px solid #88cfff88;background:#06122dee;color:white;min-height:42px;border-radius:8px;font:700 1rem/1.2 Arial,sans-serif}
+#nickname{padding:7px 12px;flex:1;min-width:0;user-select:text;-webkit-user-select:text;touch-action:auto}
+#nickname::placeholder{color:#d3e5fa}
+#nickname:focus{outline:2px solid var(--aqua)}
+#showScores{display:flex;align-items:center;gap:6px;padding:6px 12px;font-size:.92rem;color:#ffde63}
+#showScores svg{width:19px;height:19px}
+#nameStatus{color:#ffdf82;font-size:.92rem;margin:-7px 0 15px;max-width:390px}
+#nameStatus:empty{display:none}
+#scores{width:min(430px,94vw);max-height:calc(100dvh - 28px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain;padding:clamp(18px,4vw,30px);background:linear-gradient(150deg,#143365,#08152f 65%);box-shadow:0 14px 55px #0009;border:1px solid #87ddff9c;color:white;border-radius:17px}
+#scores::backdrop{background:#030c21c9;backdrop-filter:blur(5px)}
+#scores h2{font-size:clamp(1.85rem,6vh,2.6rem);margin:12px 0 16px}
+#closeScores{position:absolute;top:12px;right:12px;width:36px;border-radius:50%;background:#244474;font:500 28px/36px Arial}
+#scores p{color:#c3d5ef;font-size:.88rem;font-weight:500;margin:14px 0 0}
+#personalBest:not(:empty),#roundBest{padding:10px 12px;background:#07142e;color:var(--aqua);font-size:.94rem;border-radius:8px;margin-bottom:10px}
+#scoreRows{font-variant-numeric:tabular-nums}
+#scoreRows .line{display:grid;grid-template-columns:38px 1fr auto;gap:6px;padding:9px 0}
+#scoreRows .line span,#personalBest,#dialogTitle,#liveRoster .line{overflow-wrap:anywhere}
+#crewName{max-width:38vw;overflow:hidden;text-overflow:ellipsis}
+#scoreRows .line strong{color:#ffdd65}
+#scoreRows .line b{color:#fff4ca}
+@media(max-aspect-ratio:6/5){.villageName,#nameStatus{margin-inline:auto}}
+@media(max-width:420px),(max-height:520px){
+ .villageName{gap:6px;margin-bottom:10px}
+ #showScores{font-size:.82rem;padding-inline:8px}
+ #nickname{padding-inline:8px}
+}
+@media(max-height:380px){
+ #game.touch #landing h1{display:none}
+ #landing .villageName{margin-block:8px}
+}

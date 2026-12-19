@@ -33,18 +33,19 @@ type controls struct {
 	Brake bool    `json:"brake"`
 	Dash  bool    `json:"dash"`
 	Ultra bool    `json:"ultra"`
-	King  bool    `json:"king"`
 }
 
 type player struct {
-	frames chan []byte
-	id     uint64
-	input  controls
-	last   time.Time
+	frames    chan []byte
+	id        uint64
+	key, name string
+	input     controls
+	last      time.Time
 }
 
 type village struct {
 	physics string
+	board   *leaderboard
 	mu      sync.Mutex
 	players [seats]*player
 	nextID  uint64
@@ -54,6 +55,11 @@ type village struct {
 func (v *village) join(p *player) int {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	for _, other := range v.players {
+		if other != nil && p.key != "" && p.key == other.key {
+			return -2
+		}
+	}
 	for i, other := range v.players {
 		if other == nil {
 			v.nextID++
@@ -84,7 +90,19 @@ func (v *village) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer conn.CloseNow()
 	conn.SetReadLimit(256)
 	p := &player{frames: make(chan []byte, 1), last: time.Now()}
+	if r.URL.Query().Get("named") == "1" {
+		p.key = browserKey(r)
+		p.name = v.board.nickname(p.key)
+		if p.name == "" {
+			conn.Close(4002, "Nickname unavailable")
+			return
+		}
+	}
 	seat := v.join(p)
+	if seat == -2 {
+		conn.Close(4003, "Already playing")
+		return
+	}
 	if seat < 0 {
 		conn.Close(4001, "Village full")
 		return
@@ -132,7 +150,12 @@ func (v *village) readControls(ctx context.Context, p *player, conn *websocket.C
 		if err != nil {
 			return
 		}
-		var input *controls
+		// Older tabs can still send a crown press. Only the simulation
+		// clock starts a storm, so discard it before forwarding controls.
+		var input *struct {
+			controls
+			LegacyKing bool `json:"king"`
+		}
 		d := json.NewDecoder(bytes.NewReader(data))
 		d.DisallowUnknownFields()
 		now := time.Now()
@@ -145,15 +168,15 @@ func (v *village) readControls(ctx context.Context, p *player, conn *websocket.C
 		// Hold button edges until consumed, even if a steering update follows.
 		input.Dash = input.Dash || p.input.Dash
 		input.Ultra = input.Ultra || p.input.Ultra
-		input.King = input.King || p.input.King
-		p.input, p.last = *input, now
+		p.input, p.last = input.controls, now
 		v.mu.Unlock()
 	}
 }
 
 type command struct {
 	controls
-	ID uint64 `json:"id"`
+	ID   uint64 `json:"id"`
+	Name string `json:"name,omitempty"`
 }
 
 func (v *village) inputs() ([seats]*player, [seats]*command) {
@@ -167,8 +190,8 @@ func (v *village) inputs() ([seats]*player, [seats]*command) {
 		if time.Since(p.last) > time.Second {
 			p.input = controls{}
 		}
-		frame[i] = &command{p.input, p.id}
-		p.input.Dash, p.input.Ultra, p.input.King = false, false, false
+		frame[i] = &command{p.input, p.id, p.name}
+		p.input.Dash, p.input.Ultra = false, false
 	}
 	return v.players, frame
 }
@@ -249,6 +272,20 @@ func (v *village) simulate() error {
 				return err
 			}
 			return io.ErrUnexpectedEOF
+		}
+		// On the final tick the worker sends a private score array before
+		// the results frame. Commit it before anyone requests the board.
+		if bytes.HasPrefix(frames.Bytes(), []byte("[")) {
+			var points [seats]int
+			if err := json.Unmarshal(frames.Bytes(), &points); err != nil {
+				return err
+			}
+			if err := v.board.finish(peers, points, time.Now()); err != nil {
+				log.Printf("saving scores: %v", err)
+			}
+			if !frames.Scan() {
+				return io.ErrUnexpectedEOF
+			}
 		}
 		watchdog.Reset(5 * time.Second)
 		v.broadcast(peers, bytes.Clone(frames.Bytes()))

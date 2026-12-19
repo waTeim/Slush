@@ -9,7 +9,7 @@ from scipy.signal import butter, resample_poly, sosfilt
 RATE = 24000
 ROOT = Path(__file__).resolve().parents[1]
 # Text, tempo and pitch offset in semitones. Spell out ろく to avoid the
-# alternative reading りく. Record the two halves of the shout separately.
+# alternative reading りく.
 LINES = {
     "start": ("行くぞー！", .83, 1.5),
     "leap": ("流星落とし！", .94, 1),
@@ -17,7 +17,6 @@ LINES = {
     "thunder": ("雷神降臨！", .87, 0),
     "ultra": ("吹雪乱舞！", .88, 1.5),
     "shield": ("氷の鎧！", .87, .5),
-    "king": ("聖夜の王、降臨！", .94, 1),
     **{f"merge{i}": (n + "体合体！", .95, (i - 3) * .55)
        for i, n in enumerate(["二", "三", "四", "五", "ろく", "七"], 2)},
 }
@@ -41,14 +40,31 @@ def phrase(text, tempo, pitch):
 def wrecking_ball():
     first = phrase("リーローーイ！", .72, 2.0)
     last = phrase("ジェンキーーンス！", .81, 3.0)
-    # Line up the second word with the caption change at 920 ms.
+    # Line up the second beat with the caption change at 920 ms.
     x = np.concatenate([first, np.zeros(round(.92 * RATE) - len(first)), last])
     delay = round(.087 * RATE)
     return np.pad(x, (0, delay)) + .16 * np.pad(x, (delay, 0))
 
 
+def king_of_christmas():
+    # Let the title hang over the first bolt. The answer starts halfway
+    # between strikes at 1.25 s, in sync with the second caption.
+    title = phrase("聖夜の王、", .86, 0)
+    answer = phrase("降臨！", .52, 3)
+    pause = np.zeros(round(1.25 * RATE) - len(title))
+    dry = np.concatenate([title, pause, 1.25 * answer])
+    # Two fading reflections and soft compression for a fuller shout at
+    # the same peak level as the rest of the voice bank.
+    near, far = round(.113 * RATE), round(.231 * RATE)
+    mix = np.pad(dry, (0, far))
+    mix[near:near + len(dry)] += .18 * dry
+    mix[far:] += .085 * dry
+    return np.tanh(2 * mix)
+
+
 def render():
     clips = {name: phrase(*args) for name, args in LINES.items()}
+    clips["king"] = king_of_christmas()
     clips["giant"] = wrecking_ball()
     output = ROOT / "src/play/announcer.js"
     with output.open("w", encoding="utf-8") as out:

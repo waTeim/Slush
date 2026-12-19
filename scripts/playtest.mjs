@@ -32,7 +32,7 @@ function match(seed, { idle, steer, spend }) {
   }
   if (game.screen !== 'end') throw new Error('Round did not finish');
   const { tags, spray, snowfalls, gifts, collected } = game.round;
-  return { points: me.points, bestRival: Math.max(...rivals.map(p => p.points)), tags, spray,
+  return { points: me.points, storms: game.round.kings, bestRival: Math.max(...rivals.map(p => p.points)), tags, spray,
     snowfalls, lamps: me.lampsTaken, gifts: gifts + collected,
     conversions: (me.ultras + me.ultrasFired) / sim.ULTRAS_PER_LAMP + (me.shields + me.shieldsUsed) / sim.SHIELDS_PER_LAMP,
     fired: me.ultrasFired, shieldedDashes: me.shieldsUsed };
@@ -48,10 +48,11 @@ for (const [name, input] of Object.entries(inputs)) {
   };
   table[name] = {
     wins: results.filter(r => r.points > r.bestRival).length,
+    stormRounds: results.filter(r => r.storms > 0).length,
     points: median('points'), bestRival: median('bestRival'),
     lamps: median('lamps'), gifts: median('gifts'), conversions: median('conversions'), fired: median('fired'),
     shieldedDashes: median('shieldedDashes'), directHits: median('tags'), fragments: median('spray'), showers: median('snowfalls')
   };
 }
-console.log(count + ' rounds per input at 1280x720 and 60 fps. Columns after wins are medians.');
+console.log(count + ' rounds per input at 1280x720 and 60 fps. Columns after stormRounds are medians.');
 console.table(table);

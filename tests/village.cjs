@@ -2,10 +2,10 @@
 const assert=require('node:assert/strict');
 const physics=require('../src/play/physics.js');
 const {createVillage}=require('../server/village.cjs');
-const {elevation,lampCapacity,ULTRAS_PER_LAMP,DURATION}=physics;
+const {elevation,ULTRAS_PER_LAMP,DURATION}=physics;
 const controls=Array.from({length:7},(_,id)=>({id:id+1,turn:0,go:false}));
-function emptyField(){
- const room=createVillage(physics),g=room.game;
+function emptyField(finish){
+ const room=createVillage(physics,finish),g=room.game;
  g.world=[];g.stars=[];g.next=Infinity;
  g.people.forEach((p,i)=>{
   const x=-75+i*25,z=-60;
@@ -14,6 +14,26 @@ function emptyField(){
  return room
 }
 function place(p,x,z){Object.assign(p,{x,z,y:elevation(x,z)})}
+
+// A closer rival beside the road must not distract a skater from a house
+// ahead. Both the aim ring and the cleared route come from the server.
+{
+ const room=emptyField(),g=room.game,[a,b]=g.people;
+ place(a,0,-6);place(b,-6,-1);
+ Object.assign(a,{speed:physics.CRUISE,cool:0,lamps:1});
+ const house={x:0,z:12,k:0,r:2.74,need:3,frost:0,thaw:0,down:0};
+ g.world=[house];
+ const input=controls.slice();
+ input[0]={...input[0],go:true};
+ const first=room.advance(input);
+ assert.equal(first.people[0].aim,g.people.length);
+ let frame;
+ for(let i=0;i<35;i++)frame=room.advance(input);
+ assert.equal(g.snowfalls,1);assert.equal(a.breaks,1);
+ assert(frame.world.some(([index,down])=>index===0&&down>0));
+ assert(a.z>house.z+house.r);assert.equal(a.lamps,1);assert.equal(a.crash,0);
+ assert.equal(frame.people[0].aim,b.i)
+}
 
 // Only live controls drive these two heads. The lower seat owns the body,
 // but the higher seat can steer, charge and spend its own dash shield.
@@ -51,20 +71,54 @@ function place(p,x,z){Object.assign(p,{x,z,y:elevation(x,z)})}
  assert.equal(b.armed,false)
 }
 
-// The third head can summon a storm. Only that driver pays for it.
+// All heads see the same deadline, even if a new driver becomes the host.
+// Legacy button presses cannot bypass it. Each storm fires only once.
+{
+ const room=emptyField(),g=room.game,[a,b,c,d]=g.people;
+ for(const p of [b,c,d])place(p,0,0);
+ const input=controls.slice();
+ input[2]={...input[2],king:true};
+ const first=room.advance(input);
+ assert.equal(first.storm,null);
+ assert.equal(first.people[1].kingAt,10.011);
+ assert.equal(first.people[2].host,1);
+ for(const p of [a,b,c,d])Object.assign(p,{shields:1,ultras:2,lamps:1});
+ for(let i=0;i<110;i++)room.advance(controls);
+ place(a,0,0);
+ let frame=room.advance(controls);
+ assert.equal(frame.people[0].kingAt,first.people[1].kingAt);
+ assert.equal(frame.people[1].host,0);
+ assert.equal(frame.people[1].kingAt,null);
+ while(frame.time<10)frame=room.advance(controls);
+ assert.equal(frame.storm,null);
+ frame=room.advance(controls);
+ assert.equal(frame.storm.caster,0);
+ assert.equal(frame.events.filter(([,type,key])=>type==='call'&&key==='king').length,1);
+ assert.equal(g.storm.crew.length,4);assert.equal(g.kings,1);
+ for(const p of [a,b,c,d])assert.deepEqual([p.shields,p.ultras,p.lamps],[1,2,1]);
+ assert.doesNotThrow(()=>JSON.stringify(frame))
+}
+{
+ // Two giants cannot start overlapping storms. The second can still
+ // trigger once the first finishes, provided it hasn't split.
+ const room=emptyField(),g=room.game;
+ for(const p of g.people.slice(0,6))place(p,p.i<3?-50:50,0);
+ for(let i=0;i<226;i++)room.advance(controls);
+ assert.equal(g.kings,1);assert.equal(g.storm.caster,0);
+ for(let i=0;i<180;i++)room.advance(controls);
+ assert.equal(g.kings,2);assert.equal(g.storm.caster,3)
+}
 {
  const room=emptyField(),g=room.game,[a,b,c]=g.people;
  for(const p of [a,b,c])place(p,0,0);
- room.advance(controls);
- for(const p of [a,b,c])Object.assign(p,{shields:1,ultras:2,lamps:lampCapacity(p)});
  const input=controls.slice();
- input[2]={...input[2],king:true};
- const data=room.advance(input);
- assert.equal(data.storm.caster,2);
- assert.equal(g.storm.crew.length,3);
- assert.equal(a.shields,1);assert.equal(b.ultras,2);
- assert.equal(c.shields+c.lamps+c.ultras,0);
- assert.doesNotThrow(()=>JSON.stringify(data))
+ input[0]=input[1]=input[2]=null;
+ room.advance(input);
+ assert.equal(a.kingAt,null);
+ input[2]=controls[2];
+ room.advance(input);assert(a.kingAt>10);
+ a.kingAt=g.time+1/90;
+ room.advance(input);assert.equal(g.storm.caster,2)
 }
 
 // A nonzero seat may collect the centre lamps, a sleigh drop and a star.
@@ -84,19 +138,32 @@ function place(p,x,z){Object.assign(p,{x,z,y:elevation(x,z)})}
  assert(!frame.events.some(([seat,type,key])=>seat===0&&type==='sound'&&key==='lamp'))
 }
 
-// Run through a boundary without a wall-clock wait. Standings freeze, then
-// the same connections start with a fresh shared score and inventory.
+// A late arrival inherits the seat's live points, including the previous
+// player's points, but only earns their own contribution for the board.
 {
- const room=emptyField();
- room.game.people[5].points=173;
+ const batches=[],room=emptyField(scores=>batches.push(scores));
+ const input=controls.slice(),p=room.game.people[5];
+ p.points=100;
+ input[5]={...input[5],name:'Ace'};
+ room.advance(input);p.points+=40;
+ input[5]=null;
+ assert.equal(room.advance(input).people[5].nickname,'');
+ p.points+=20;
+ input[5]={...controls[5],id:44,name:'Pip'};
+ assert.equal(room.advance(input).people[5].earned,0);
+ p.points+=13;
+ room.game.people[3].points=800; // guest
  let frame;
- for(let i=0;i<DURATION*90/4;i++)frame=room.advance(controls);
+ for(let i=3;i<DURATION*90/4;i++)frame=room.advance(input);
  assert.equal(frame.time,DURATION);assert.equal(frame.remaining,8);
  assert.equal(frame.people[5].points,173);
- for(let i=0;i<179;i++)frame=room.advance(controls);
+ assert.equal(frame.people[5].earned,13);
+ for(let i=0;i<179;i++)frame=room.advance(input);
  assert.equal(frame.remaining,1);assert.equal(frame.people[5].points,173);
- frame=room.advance(controls);
+ assert.deepEqual(batches,[[0,0,0,0,0,13,0]]);
+ frame=room.advance(input);
  assert.equal(frame.round,2);assert.equal(frame.remaining,0);
+ assert.equal(frame.people[5].nickname,'Pip');assert.equal(frame.people[5].earned,0);
  assert.equal(frame.people[5].points,0);assert(frame.people.every(p=>p.human))
 }
 console.log('Passed shared driving, individual charges, crew handoff, gifts, storm casting and automatic rematches.');

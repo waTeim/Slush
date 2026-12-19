@@ -23,7 +23,7 @@ const startSession = compileFunction(`
   ${source('tilt')}
   ${source('swipe')}
   ${source('game')}
-  hud = noop;
+  hud = () => { crownHud(localBody(g)); callHud(); };
   muted = !AudioContext;
 
   return {
@@ -75,7 +75,7 @@ export function session(paint = noop, AudioContext, device) {
   const elements = new Map();
   const element = () => ({
     addEventListener: noop, getContext: () => ({ setTransform: noop }),
-    dataset: {}, style: {}, classList: { add: noop, toggle: noop }, firstElementChild: { style: {} },
+    dataset: {}, style: { setProperty: noop }, classList: { add: noop, toggle: noop }, firstElementChild: { style: {} },
     focus: noop, blur: noop, setAttribute: noop, after: noop, parentElement: { before: noop }
   });
   return startSession({

@@ -11,7 +11,7 @@
 - [x] **Prototype tilt steering.** Simulated sensor tests cover permission, calibration, rotation, recentering, braking, reverse, ice, mass and fallback.
 - [x] **Add Swipe and automatic grip detection.** Auto uses the calibrated phone angle to choose Swipe or Tilt. Players can choose Swipe, Tilt or Stick directly.
 - [ ] **Playtest pinch zoom** during Swipe cruise, Tilt steering and giant leaps on real phones. Check that lifting either finger leaves steering alone and that the camera keeps its distance across rounds.
-- [ ] **Playtest over HTTPS on real phones** in iOS Safari and Android Chrome. Try playing while reclining. Check the 65° threshold, quick flicks, held turns, tap to coast, braking and reverse. Check the permission prompt, portrait and both landscape grips, steering lag, drift when held steady, and thumb reach for Recenter, Ultra, Dash and the crown. Try a full-size giant on Mirror Lake. Check that a steady forward tilt keeps driving and that pausing or rotating never leaves a turn stuck.
+- [ ] **Playtest over HTTPS on real phones** in iOS Safari and Android Chrome. Try playing while reclining. Check the 65° threshold, quick flicks, held turns, tap to coast, braking and reverse. Check the permission prompt, portrait and both landscape grips, steering lag, drift when held steady, and thumb reach for Recenter, Ultra and Dash. Check that the crown countdown is easy to read. Try a full-size giant on Mirror Lake. Check that a steady forward tilt keeps driving and that pausing or rotating never leaves a turn stuck.
 
 ## Icecream ingress
 

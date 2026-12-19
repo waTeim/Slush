@@ -1,14 +1,22 @@
-# SLUSH.EXE · Alpine Drift · V7.0 Beta 1
+# SLUSH.EXE · Alpine Drift · V7.0 Beta 2
 
 Choose **Join village** for the shared game, **Solo 2:30** to play against six bots, or **Free roam** to explore. Solo and Free roam run entirely in the browser.
+
+## New in V7.0 Beta 2 · Weekly leaderboard
+
+Pick a public nickname before you **Join village**, or leave it blank to play as a guest. Use up to 12 letters (A–Z), digits, spaces, underscores or hyphens. Start with a letter or digit. Names are unique regardless of capitalization.
+
+- **Leaderboard** shows the top 10 players by best round this week, plus your rank and private all-time best. Ties share a rank. The week starts Monday at 00:00 UTC.
+- Finish a public round with a nickname to record a score. Only points earned since you took the seat count. If you leave and reconnect, the count starts over. Bots, guests and local games stay off the board.
+- A one-year cookie remembers your player in this browser. Edit your nickname and join again to rename yourself without losing your scores. Clearing cookies or switching browsers loses access to the old record, and the old name stays reserved. Only one tab can play under that name at a time.
 
 ## New in V7.0 · Public village
 
 Open the same hosted game on two devices and choose **Join village** on each. No account, room code or host player is needed.
 
-- Up to seven people play together. Each arrival takes over a bot's name, position, points and inventory. Ultra starts switched off. The village is full when all seven seats have players.
+- Up to seven people play together. Each arrival takes over a bot's position, live score and inventory. Guests keep the bot's name. Ultra starts switched off. The village is full when all seven seats have players.
 - The name under the clock is yours. Other live players have names above them and turquoise rings on the map. Open the village menu to see live standings with **You**, **Live** and **Bot** labels.
-- Every human in a giant can steer, charge a Wrecking Ball, spend their own Ultra reserve or cast King of Christmas. The giant shares one dash cooldown. The first successful dash spends the activating driver's shield if Ultra is on.
+- Every human in a giant can steer, charge a Wrecking Ball, spend their own Ultra reserve and help trigger King of Christmas. The giant shares one dash cooldown. The first successful dash spends the activating driver's shield if Ultra is on.
 - Rounds last 2:30. The standings stay up for eight seconds before an automatic rematch. The map and menu leave the clock running. **Leave village** hands your snowman back to a bot. After a disconnect, **Try again** takes the next available seat.
 - One server runs one village in memory. The first connection starts the simulation. The last departure or a server restart clears it. Use one replica. Anyone who can reach the site can join and a visitor with multiple tabs can fill multiple seats.
 
@@ -45,6 +53,7 @@ Refresh the page after an edit under `src/`. Leave the village in all tabs befor
 | `src/play/physics.js` | Steering, terrain, camera tracking, rivals, jump physics and scoring. Start with `CRUISE`, `BASE_DELAY` and `TURBO_DELAY` |
 | `server/village.go` | WebSocket admission, seats, input validation and worker lifetime |
 | `server/village.cjs` | Shared simulation, world updates and rematches |
+| `server/leaderboard.go` | Browser identity, nickname changes, saved scores and weekly rankings |
 | `src/play/village.js` | Join, leave, live roster, network controls and rendering between updates |
 | `src/play/game.js` | Controls, audio, HUD updates and game loop |
 | `src/play/tilt.js` | Motion permission, grip detection, calibration and tilt filtering |
@@ -70,13 +79,17 @@ Bump into a skater to fuse. Giants can absorb more skaters or collide with anoth
 - **Giant Leap** replaces Dash. Press Shift, right-click or tap the lightning button. The leap recharges in 2.75 seconds. Ultra still spends one shield for the initial dash.
 - The landing and Wrecking Ball each produce a 12 m shockwave. Each rival body launched earns **+3 per head**. The ball credits its original crew even if the giant changes shape in flight. Cyan Leap and orange Wrecking Ball banners show these points separately. The results screen totals both moves.
 - **Smash any building** at any level. Giants also pull in lamps and gifts from an extra 4.5 m away. All heads share pickups and keep their own score, automatic throws, lamps and Ultra reserves.
-- **Three crashes split everyone apart.** The more damaged giant's remaining count carries over when two groups join. Smashes, hard impacts and sleigh coal count. Slow scrapes, shielded dashes and snowball hits don’t. After splitting, everyone gets 1.5 seconds to get clear.
+- **Three crashes split everyone apart.** The more damaged giant's remaining count carries over when two groups join. Hard impacts and sleigh coal count. Slow scrapes, shielded dashes, snowball hits and smashes through obstacles already hit twice don’t. After splitting, everyone gets 1.5 seconds to get clear.
 
 ### King of Christmas
 
-Fuse **three or more heads**, fill your lamp rack and save at least **one Blizzard shot and one dash shield**. The crown shows what you still need. When it turns gold, press **K** or tap it to spend **all** your lamps, shots and shields. Ultra can be on or off. Your co-drivers keep their reserves.
+Stay fused with **three or more heads for 10 consecutive seconds**. The crown counts down and the storm starts automatically. You keep your lamps, shots and shields. Extra heads preserve the countdown. Splitting resets it.
+
+Each giant with a human driver has one timer. Staying fused starts another 10-second countdown when the storm fires. If two giants qualify together, the second storm waits for the first to finish and only fires if the second giant is still together.
 
 The sky goes dark for eight seconds, even if the giant splits. Steer through the snowfall to catch **24 royal presents**. Each one gives every head riding with you **+5** and snow. Blue gifts also grant Overdrive. Normal lamp conversions apply, and missed presents stay on the ground for eight seconds after landing.
+
+The announcer calls **“The King of the Holy Night… descends!”** in Japanese, with the first thunderclap under the opening words. Sleigh bells shake faster and louder, peaking just after the final word. The storm returns to full volume as the echo fades.
 
 Each of the six lightning bolts cracks overhead, followed by rolling thunder. Bolts target rivals ahead or scatter fresh powder along the route if nobody is in range. Each rival body launched earns **+3 for each original head**, even after a split. The results screen totals your gift and lightning bonuses separately.
 
@@ -86,7 +99,7 @@ Each round opens with 行くぞ！ (Let's go!). The announcer calls out the head
 
 Open **How to play** or **Pause** and press **Test voice** to hear the Wrecking Ball shout. **Announcer** is the default. The game plays the same bundled Japanese clips during a round and in the preview, through the sound effects output. **Device** requests the browser's local Japanese voice and falls back to Announcer if unavailable, stalled or rejected. **Arcade** creates a robot voice in the browser.
 
-The 14 clips use [HTS Voice Mei](https://www.mmdagent.jp/) from the MMDAgent Project Team, © 2009–2013 Nagoya Institute of Technology, Department of Computer Science, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Slush uses original lines, adjusted pitch and timing, compression and an echo on Wrecking Ball. The game ships the rendered sound only. To regenerate the clips, install `pyopenjtalk-plus==0.4.1.post8`, NumPy and SciPy in a Python environment and run `python3 scripts/announcer.py`. The normal build needs none of those packages.
+The 14 clips use [HTS Voice Mei](https://www.mmdagent.jp/) from the MMDAgent Project Team, © 2009–2013 Nagoya Institute of Technology, Department of Computer Science, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Slush uses original lines, adjusted pitch and timing, compression and an echo on Wrecking Ball and King of Christmas. The game ships the rendered sound only. To regenerate the clips, install `pyopenjtalk-plus==0.4.1.post8`, NumPy and SciPy in a Python environment and run `python3 scripts/announcer.py`. The normal build needs none of those packages.
 
 | Move | Call | Reading |
 | --- | --- | --- |
@@ -105,7 +118,7 @@ Choose a control on the title screen or in **Pause**. **Swipe** and **Stick** wo
 **Camera distance** works with every steering mode. Pinch two fingers together on the playfield to pull the camera back, or spread them apart to bring it closer. Lift both fingers to finish. The setting lasts across rounds until you reload. The camera still makes room for giant crews and jumps.
 
 - **Auto** is the default on supported touchscreens. Hold your phone comfortably and tap **Play** or **Free roam**. Allow motion access if prompted. Calibration happens before joining. The solo clock waits for calibration. Starting at 65° from flat, screen facing up, Auto picks Swipe. This includes holding the phone upright or above you in bed. A flatter grip selects Tilt. Auto checks again on Resume or when Tilt recalibrates. Steering and braking never change modes on their own.
-- **Swipe** anywhere on the playfield with either thumb. Flick up once to cruise. Swipe left or right for a short turn, or hold the drag to keep turning. Tap the playfield to coast. Swipe down to brake to a stop or hold down to reverse. The lower-left indicator shows the current action. You can still tap Dash, Ultra or the crown with your other thumb.
+- **Swipe** anywhere on the playfield with either thumb. Flick up once to cruise. Swipe left or right for a short turn, or hold the drag to keep turning. Tap the playfield to coast. Swipe down to brake to a stop or hold down to reverse. The lower-left indicator shows the current action. You can still tap Dash or Ultra with your other thumb.
 - **Tilt** learns your grip in portrait or landscape. Tip the top edge down to accelerate or dip either side to turn. Return to neutral to coast or tilt back to brake and hold to reverse. Tap **Recenter** to set a new neutral grip. Slush also centers on rotation and Resume.
 - **Stick** lets you drag to steer and pull back to brake or reverse. Slush switches to Stick if permission is denied or motion readings fail.
 
@@ -113,7 +126,11 @@ Motion controls use `DeviceOrientationEvent` locally over HTTPS. Slush stops lis
 
 ## Lamps, gifts and Ultras
 
-All seven skaters automatically aim at nearby rivals, then at scenery when no rival is in range. Steer with the mouse, WASD, arrow keys, swipes, tilt or the touch stick. Hold **S**, **↓**, pull the stick back or point below your skater to brake. Keep holding to reverse at up to 5.5 m/s. The camera stays facing forward. Weight and ice still affect turning and stopping. The ring on the map follows your next pickup. Use Tab or tap the map for a larger view.
+All seven skaters automatically shoot the first nearby obstacle in their path, including in reverse. Aim accounts for your speed, the width of your snowman and whether a jump will carry you over the obstacle. With a clear route, shots go to nearby rivals first, then other scenery.
+
+**Two hits** soften an obstacle. If you’re big enough to smash it, you can drive through without losing snow, lamps or a giant’s crash allowance. **Three hits** trigger a snow shower and clear an obstacle in your path at any level. Scenery off your route still sheds snow and stays standing. Cleared obstacles return after 29 seconds once the area is clear.
+
+Steer with the mouse, WASD, arrow keys, swipes, tilt or the touch stick. Hold **S**, **↓**, pull the stick back or point below your skater to brake. Keep holding to reverse at up to 5.5 m/s. The camera stays facing forward. Weight and ice still affect turning and stopping. The ring on the map follows your next pickup. Use Tab or tap the map for a larger view.
 
 - Fill your lamp rack, then collect a street or sleigh gift. The rack holds one lamp at levels 1–2, two at levels 3–4 and three at level 5.
 - **Blue gifts** with double chevrons give six seconds of Overdrive for extra speed and faster throws. With full lamps they also trade one lamp for **three dash shields**. Other gifts trade one lamp for **15 Blizzard shots** with a full rack. The game checks the rack before gift growth. Stored shots and shields survive crashes, coal and the end of Overdrive.
@@ -126,15 +143,15 @@ All seven skaters automatically aim at nearby rivals, then at scenery when no ri
 
 Run `node scripts/playtest.mjs` to compare four strategies across 20 seeded Village rounds each. Use `node scripts/playtest.mjs 3` for a quick check. The first two strategies are idle and holding W. The other two steer toward the map ring with W, A and D. One saves both reserves. The other switches Ultra on as soon as either reserve is stocked and dashes when a shield is available and the skater is on the ground.
 
-The benchmark runs the game loop at a simulated 60 fps and 1280 × 720 with painting and audio disabled. It reports outright wins and median scores, pickups, conversions, Blizzard shots, shielded dashes and hits. Gift counts include sleigh drops. All strategies start from the same seeds, but game events can change later random draws and routes. Test with people separately to evaluate handling and timing.
+The benchmark runs the game loop at a simulated 60 fps and 1280 × 720 with painting and audio disabled. It counts outright wins and rounds with at least one King of Christmas storm (`stormRounds`). The other columns report median scores, pickups, conversions, Blizzard shots, shielded dashes and hits. Gift counts include sleigh drops. All strategies start from the same seeds, but game events can change later random draws and routes. Test with people separately to evaluate handling and timing.
 
 ## Build the container locally
 
-From the repository root, run `make image` or `make build`. Docker Buildx builds once and loads both the configured tag and `latest` locally. The defaults are `slush:7.0.0-beta.1` and `slush:latest` for Linux AMD64. The Docker build needs access to the Go and Node.js base images and the pinned Go module. It runs independently of your Kubernetes cluster and local Go installation. For a native Apple Silicon build, use `make build PLATFORM=linux/arm64`. The separate `make push` target builds once and publishes both tags to the same repository.
+From the repository root, run `make image` or `make build`. Docker Buildx builds once and loads both the configured tag and `latest` locally. The defaults are `slush:7.0.0-beta.2` and `slush:latest` for Linux AMD64. The Docker build needs access to the Go and Node.js base images and the pinned Go module. It runs independently of your Kubernetes cluster and local Go installation. For a native Apple Silicon build, use `make build PLATFORM=linux/arm64`. The separate `make push` target builds once and publishes both tags to the same repository.
 
 ```sh
 make build
-docker run --rm -p 127.0.0.1:5154:5154 -v slush-feedback:/data slush:7.0.0-beta.1
+docker run --rm -p 127.0.0.1:5154:5154 -v slush-feedback:/data slush:7.0.0-beta.2
 ```
 
 Open [the game](http://127.0.0.1:5154/). Check [readiness](http://127.0.0.1:5154/readyz) to confirm that the process can write to the feedback volume. The inbox stays on the container's loopback interface.
@@ -164,9 +181,10 @@ For an initial test without public DNS, run `make play` and open [the forwarded 
 - Review the [public access checklist](chart/README.md#before-opening-internet-access) before enabling ingress. Start with port forwarding. The hosted game has no sign-in.
 - The server allows a burst of 80 requests per source and replenishes 20 per second. PNG downloads also use a budget of 18, replenished at one per second. Feedback attempts have a separate burst of eight, replenished at one every 30 seconds. A source is an IPv4 address or IPv6 /64. Without trusted proxy settings, users behind a proxy share a budget. These short-lived counters stay in memory. Slush does not write addresses into feedback files.
 - At most 64 ordinary requests and eight submissions run concurrently, excluding Kubernetes probes. Excess requests receive HTTP 429 or 503. The feedback form offers to copy the note if delivery fails. Saving new notes pauses at 10,000 entries and preserves the existing inbox.
-- Port 5154 serves the game, the `/api/village` WebSocket, `POST /api/feedback`, `/healthz` and `/readyz`. The browser sends a random submission ID, mode, vote, topic and note only when the player submits. The server adds a build tag and timestamp. Retries reuse the same ID. The whole instance accepts up to 60 new responses per minute and 500 per hour.
+- Port 5154 serves the game, the `/api/village` WebSocket, `/api/leaderboard`, `POST /api/feedback`, `/healthz` and `/readyz`. The leaderboard accepts nickname changes and returns standings. The server calculates scores at the end of each round.
+- The feedback form sends a random submission ID, mode, vote, topic and note only when the player submits. The server adds a build tag and timestamp. Retries reuse the same ID. The whole instance accepts up to 60 new responses per minute and 500 per hour.
 - The inbox listens on `127.0.0.1:9090` inside the pod. It relies on local access and Kubernetes permissions to port-forward. Anyone who can forward into the pod or read the volume can read responses. Keep the inbox out of the Service and Ingress.
-- One replica writes one JSON file per response to `/data` on the 1 GiB `slush-feedback` claim. Back up this claim before deleting it. The deployment uses `Recreate` to avoid simultaneous writers, so updates briefly interrupt service. Scaling out would require shared game coordination and transactional feedback storage.
+- One replica writes `/data/leaderboard.json` and one JSON file per feedback response on the 1 GiB `slush-feedback` claim. The leaderboard holds up to 4,096 browser profiles. Back up this claim before deleting it. The deployment uses `Recreate` to avoid simultaneous writers, so updates briefly interrupt service.
 - The volume must permit writes by UID or group 10001. If an NFS volume rejects writes, check the provisioned directory's ownership and permissions. Check `make logs` and `make status` for startup problems. Readiness tests storage access.
 - `make image` loads a single-platform image into Docker locally. `make binary` builds for the current machine and `make linux` produces a static AMD64 executable. `make package` uses Python 3 to bundle editable source into `dist/`. Local settings, submissions, Git state and compiled binaries stay outside the ZIP.
 

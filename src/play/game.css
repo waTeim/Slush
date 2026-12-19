@@ -375,24 +375,23 @@ h1{font-size:8vw}.go,.minor{padding:0 4.3vw}.row{gap:12px}
 @media(max-width:420px){#voiceControls label{width:100%}#voiceMode,#voiceTest{flex:1}}
 #voiceStatus{flex-basis:100%;font-size:.84rem;color:var(--aqua);text-align:center}
 
-/* A deliberate, separate action. Keep the crown clear of Ultra and Dash. */
+/* Keep the automatic storm countdown clear of Ultra and Dash. */
 #kingScore{--accent:#ffe060}
 #crown{left:var(--edge);bottom:calc(max(var(--edge),env(safe-area-inset-bottom)) + 99px);display:grid;grid-template-columns:33px auto;align-items:center;gap:2px 8px;width:205px;min-height:54px;padding:9px 10px;transform:var(--slant);border:2px solid #917db8;border-radius:8px;background:linear-gradient(130deg,#301951f7,#0c1535f7);color:#ffde73;box-shadow:0 4px 0 #080c1dbb;font:var(--fat);text-transform:uppercase;text-align:left;overflow:hidden}
 #crown svg{grid-row:span 2;width:100%;height:auto;fill:currentColor;stroke:#ffedaa;stroke-width:2.5;transform:skew(10deg)}
 #crown strong{font:italic 900 .82rem/1.05 Arial,sans-serif;letter-spacing:-.025em}
 #crown small{color:#e6eaff;font:800 .74rem/1.12 Arial,sans-serif;text-transform:none}
-#crown:enabled{pointer-events:auto;cursor:pointer;color:var(--ink);background:linear-gradient(167deg,#fff8bc,#ffdd44 59%,#ff9519);box-shadow:0 4px #8a3612,0 0 18px #ffd53eaa;border-color:#fff8bd}
-#crown:enabled small{color:#571044;text-transform:uppercase;font-style:italic;font-size:.89rem}
-#crown:enabled svg{stroke:#59163f}
-#crown:disabled{cursor:default}
+#crown.imminent{color:var(--ink);background:linear-gradient(167deg,#fff8bc,#ffdd44 59%,#ff9519);box-shadow:0 4px #8a3612,0 0 18px #ffd53eaa;border-color:#fff8bd}
+#crown.imminent small{color:#571044;text-transform:uppercase;font-style:italic;font-size:.89rem}
+#crown.imminent svg{stroke:#59163f}
 #crown.reigning{border-color:gold;background:linear-gradient(120deg,#632999,#171740)}
-#kingTime{display:none;position:absolute;bottom:0;left:0;right:0;height:4px;transform-origin:left;background:#ffe065}
-#crown.reigning #kingTime{display:block}
+#kingTime{position:absolute;bottom:0;left:0;right:0;height:4px;transform-origin:left;background:#ffe065}
+#crown.imminent #kingTime{background:#7a3612}
 .touch #crown{bottom:138px}
 @media(max-width:800px),(max-height:540px){
  #crown{width:174px;min-height:46px;grid-template-columns:25px auto;gap:3px 6px;padding:6px 8px}
  #crown strong{font-size:.69rem}
- #crown:enabled small{font-size:.77rem}
+ #crown.imminent small{font-size:.77rem}
  #crown small{font-size:.69rem}
 }
 @media(max-width:610px) and (orientation:portrait){

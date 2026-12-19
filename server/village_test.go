@@ -76,7 +76,7 @@ func TestSharedVillage(t *testing.T) {
 		t.Fatal("wrong initial roster")
 	}
 	b := villageClient(t, server, 1)
-	if err := b.Write(t.Context(), websocket.MessageText, []byte(`{"go":true,"turn":0.5,"dash":true}`)); err != nil {
+	if err := b.Write(t.Context(), websocket.MessageText, []byte(`{"go":true,"turn":0.5,"dash":true,"king":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	// Check actual gameplay from the first player's view, then find the same
@@ -158,12 +158,12 @@ func TestVillageBoundary(t *testing.T) {
 }
 
 func TestVillageControls(t *testing.T) {
-	p := &player{last: time.Now(), input: controls{Go: true, Dash: true, Ultra: true, King: true}}
+	p := &player{last: time.Now(), input: controls{Go: true, Dash: true, Ultra: true}}
 	v := &village{}
 	v.players[2] = p
 	_, one := v.inputs()
 	_, two := v.inputs()
-	if !one[2].Dash || !one[2].Ultra || !one[2].King || two[2].controls != (controls{Go: true}) {
+	if !one[2].Dash || !one[2].Ultra || two[2].controls != (controls{Go: true}) {
 		t.Fatal("action edges were lost or repeated")
 	}
 	p.last = time.Now().Add(-2 * time.Second)

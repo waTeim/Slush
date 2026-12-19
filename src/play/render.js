@@ -282,7 +282,8 @@ function prop(o,p,g){
  if(near)return;
  if(o.need&&canPack(o)&&p.d<cam.back+40)frostMarks(o,x,y,w,h,g.aim===o);
  if(!o.need||distance(o,body)>o.r+5)return;
- const lv=level(body),risk=solid(o)&&lv>1&&!body.shielded,locked=!canSmash(body,o);
+ const locked=!canSmash(body,o);
+ const risk=solid(o)&&level(body)>1&&!body.shielded&&(locked||!softened(o));
  if(!risk&&!locked)return;
  const a=clamp(cam.k*.62,12,16);
  const ly=y-Math.min(h*.78,cam.k*3.65);
@@ -714,7 +715,8 @@ function character(p,g){
   if(g.online){
    const live=members(p).filter(human);
    if(live.length){
-    const name=live.map(q=>driverName(g,q)).join(' + ');
+    const names=live.map(q=>driverName(g,q)),full=names.join(' + ');
+    const name=live.length>1&&ctx.measureText(full).width>Math.min(W*.7,360)?names[0]+' + '+(live.length-1):full;
     ctx.lineWidth=4;ctx.strokeStyle=ink;ctx.fillStyle='#91ffff';
     ctx.strokeText(name,l.x,l.y-a);ctx.fillText(name,l.x,l.y-a)
    }

@@ -211,14 +211,15 @@ for(const paired of [false,true]){
  assert.equal(g.specials.giant.hits,1);assert.equal(p.ballHits,1);assert.equal(q.ballHits,1);
  assert.equal(p.points,3);assert.equal(q.points,3)
 }
-// A giant shot can start a shower from an untouched building.
+// A giant shot clears the building ahead without costing a crash.
 {
  const {g,p,q}=joined();
  p.ballCharge=1;q.cool=10;
  g.world=[{x:0,z:14,k:2,r:2,need:5,down:0}];
  tick(g);
  for(let i=0;i<60;i++)updateBalls(g,dt);
- assert.equal(g.snowfalls,1);assert(g.world[0].thaw>0)
+ assert.equal(g.snowfalls,1);assert(g.world[0].down>0);
+ assert.equal(p.crashesLeft,3);assert.equal(p.breaks,1);assert.equal(q.breaks,1)
 }
 // The landing hits each nearby body once. It skips dashing rivals
 // and anyone outside the blast. Solo dashes don't trigger it.

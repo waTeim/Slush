@@ -1,22 +1,25 @@
 'use strict';
-// Display names, kana readings and the short list of sounds for the
-// offline robot announcer. Long vowels occupy two beats. "_" is a stop.
-const leroy='リーローーイ！ジェンキーーンス';
+// Japanese caption, kana reading, English caption, robot beats and
+// optional second caption. Long vowels take extra beats. "_" is a stop.
+const leroyFirst='リーローーイ！',leroyLast='ジェンキーーンス';
+const leroy=leroyFirst+leroyLast;
 const calls={
- start:  ['行くぞ','いくぞ',"Let's go",'i ku zo'],
- king:   ['聖夜の王、降臨','せいやのおう、こうりん','King of Christmas','se e ya no o o _ ko o ri n'],
- giant:  [leroy,leroy,'Wrecking Ball','ri i ro o o i _ je n ki i i n su'],
- leap:   ['流星落とし','りゅうせいおとし','Giant Leap','ryu u se e o to shi'],
- turbo:  ['神速','しんそく','Overdrive','shi n so ku'],
- thunder:['雷神降臨','らいじんこうりん','Thundersnow','ra i ji n ko o ri n'],
- ultra:  ['吹雪乱舞','ふぶきらんぶ','Blizzard','fu bu ki ra n bu'],
- shield: ['氷の鎧','こおりのよろい','Dash Shield','ko o ri no yo ro i']
+ start:  ['行くぞ！','いくぞ',"Let's go",'i ku zo'],
+ king:   ['聖夜の王…','せいやのおう、こうりん','The King of the Holy Night…','se e ya no o o _ _ _ ko o o ri n',
+          {at:1.25,jp:'降臨！',en:'Descends!'}],
+ giant:  [leroyFirst,leroy,'Wrecking Ball','ri i ro o o i _ je n ki i i n su',
+          {at:.92,jp:leroyLast+'！'}],
+ leap:   ['流星落とし！','りゅうせいおとし','Giant Leap','ryu u se e o to shi'],
+ turbo:  ['神速！','しんそく','Overdrive','shi n so ku'],
+ thunder:['雷神降臨！','らいじんこうりん','Thundersnow','ra i ji n ko o ri n'],
+ ultra:  ['吹雪乱舞！','ふぶきらんぶ','Blizzard','fu bu ki ra n bu'],
+ shield: ['氷の鎧！','こおりのよろい','Dash Shield','ko o ri no yo ro i']
 };
 for(const [i,[num,kana,beats]] of [
  ['二','に','ni'],['三','さん','sa n'],['四','よん','yo n'],
  ['五','ご','go'],['六','ろく','ro ku'],['七','なな','na na']
 ].entries()){
- calls['merge'+(i+2)]=[num+'体合体',kana+'たいがったい',(i+2)+'-Head Fusion',beats+' ta i ga _ ta i']
+ calls['merge'+(i+2)]=[num+'体合体！',kana+'たいがったい',(i+2)+'-Head Fusion',beats+' ta i ga _ ta i']
 }
 
 // Small formant synthesizer for the fixed vocabulary. This path needs
@@ -94,12 +97,13 @@ function announcerClip(context,kind){
  return clip
 }
 const robotClips=new Map();
-function duckEffects(duck){
+function mixForCall(kind){
  if(!effects)return;
- const fade=duck?.012:.09;
- effects.gain.setTargetAtTime(duck?.09:.53,ac.currentTime,fade);
- // Keep the first bolt audible underneath the King's announcement.
- thunderGain.gain.setTargetAtTime(duck?.32:.85,ac.currentTime,fade)
+ // Leave room for both halves of the King's line, including on Device.
+ const fade=kind ? .012 : .09;
+ const [fx,thunder]=kind==='king' ? [.05,.18] : kind ? [.09,.32] : [.53,.85];
+ effects.gain.setTargetAtTime(fx,ac.currentTime,fade);
+ thunderGain.gain.setTargetAtTime(thunder,ac.currentTime,fade)
 }
 function stopCall(){
  const active=spokenCall;
@@ -108,7 +112,7 @@ function stopCall(){
  clearTimeout(active.timer);
  if(active.speech)active.speech.cancel();
  if(active.source)active.source.stop();
- duckEffects(false)
+ mixForCall()
 }
 function announceMove(call,preview=false){
  if(!call||(!preview&&call===currentCall))return;
@@ -124,11 +128,11 @@ function announceMove(call,preview=false){
  }
  stopCall();
  const active=spokenCall={kind:call.kind,time:call.time,duration:call.duration};
- duckEffects(true);
+ mixForCall(call.kind);
  function finish(){
   if(spokenCall!==active)return;
   clearTimeout(active.timer);
-  spokenCall=null;duckEffects(false)
+  spokenCall=null;mixForCall()
  }
  function playClip(){
   if(spokenCall!==active||active.source)return;

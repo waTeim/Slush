@@ -11,8 +11,8 @@ if(!document.fullscreenEnabled)$('expand').hidden=true;
 // Voice clips and synthesized effects share one output. Filtered noise adds snow
 // texture, and a shared compressor keeps overlapping knocks under control.
 let noiseSource=null,lastBoom=-1,beatCount=0,effects=null,voiceGain=null;
-let thunderGain=null,thunderClip=null;
-const activeThunder=new Set();
+let thunderGain=null,thunderClip=null,bellClip=null;
+const stormSounds=new Set();
 function audioOn(){
  if(!window.AudioContext)return;
  try{
@@ -89,20 +89,44 @@ function makeThunder(context){
  }
  return clip
 }
-function playThunder(strike){
+// Loose bells on one strap strike at slightly different times. Each shake
+// comes sooner and harder, peaking just after the announcer finishes.
+function makeSleighBells(context){
+ const rate=24000,clip=context.createBuffer(1,3*rate,rate),pcm=clip.getChannelData(0);
+ const bells=[1318,1560,1791,2140,2496,2890];
+ const shakes=[.06,.38,.66,.91,1.14,1.34,1.52,1.68,1.82,1.95,2.07,2.18,2.28,2.37];
+ // Damped, inharmonic modes give each impact a bright metallic rattle.
+ const modes=[[1,1,.075],[1.47,.65,.046],[2.71,.48,.027]];
+ function ring(start,hz,volume,decay){
+  const angle=TAU*hz/rate,fade=Math.exp(-1/(rate*decay));
+  const a=2*fade*cos(angle),b=fade*fade,end=Math.min(pcm.length,start+Math.ceil(7*decay*rate));
+  let last=0,sample=sin(angle)*volume;
+  for(let j=start;j<end;j++){
+   pcm[j]+=sample;
+   const next=a*sample-b*last;last=sample;sample=next
+  }
+ }
+ for(const [beat,time] of shakes.entries()){
+  const strength=(.015+.062*(time/shakes[shakes.length-1])**2)*(beat%2?.82:1);
+  for(const [i,hz] of bells.entries()){
+   const start=Math.round(rate*(time+.024*(1+sin(beat*7+i*11))));
+   const pitch=hz*(1+.009*sin(beat*5+i));
+   for(const [ratio,level,decay] of modes)ring(start,pitch*ratio,strength*level,decay)
+  }
+ }
+ return clip
+}
+function playStormSound(clip,output,rate=1){
  const source=ac.createBufferSource();
- if(!thunderClip)thunderClip=makeThunder(ac);
- source.buffer=thunderClip;
- // Vary the pitch across the six bolts. Let the last one roll out longest.
- source.playbackRate.value=[1,.91,1.08,.95,1.04,.83][strike]??1;
- source.connect(thunderGain);
- activeThunder.add(source);
- source.onended=()=>activeThunder.delete(source);
+ source.buffer=clip;source.playbackRate.value=rate;
+ source.connect(output);
+ stormSounds.add(source);
+ source.onended=()=>stormSounds.delete(source);
  source.start()
 }
-function stopThunder(){
- for(const source of activeThunder)source.stop();
- activeThunder.clear()
+function stopStormSounds(){
+ for(const source of stormSounds)source.stop();
+ stormSounds.clear()
 }
 function jingle(n,delay=0,vol=.11){
  if(!ac||muted)return;
@@ -142,11 +166,14 @@ function sound(kind,i){
   case 'split':
    thump(.65,80,.17);note(494,.27,.16,'triangle',0,156);note(494,.28,.17,'triangle',0,1175);break;
   case 'leap':thump(.85,50,.32);hiss(210,3450,.7,.6);note(98,.58,.27,'triangle',0,880);break;
-  case 'crown':jingle(1047);jingle(1568,.08);jingle(2093,.16);break;
   case 'king':
    thump(1,59,.55);
-   [523,659,784,1047,1319,1568].forEach((n,i)=>jingle(n,i*.09,.18));break;
-  case 'lightning':playThunder(i);break;
+   // The bell envelope already leaves space for the voice. Keep it smooth
+   // when the other effects return to full volume after the call.
+   playStormSound(bellClip??=makeSleighBells(ac),master);break;
+  case 'lightning':
+   // Vary the pitch across the six bolts. Let the last one roll out longest.
+   playStormSound(thunderClip??=makeThunder(ac),thunderGain,[1,.91,1.08,.95,1.04,.83][i]);break;
   case 'giant':thump(1.1,61,.38);hiss(4100,250,.34,.54);jingle(784,.05);jingle(1175,.13);break;
   case 'dash':hiss(300,5400,.45,.73);note(122,.3,.18,'triangle',0,840);break;
   case 'toss':
@@ -176,7 +203,7 @@ function sound(kind,i){
  }
 }
 function mute(){
- muted=!muted;if(muted){stopCall();stopThunder()}audioOn();if(master)master.gain.value=muted?0:1;
+ muted=!muted;if(muted){stopCall();stopStormSounds()}audioOn();if(master)master.gain.value=muted?0:1;
  $('voiceStatus').hidden=true;
  setText('voiceTest',muted?'Unmute & test':'Test voice');
  $('audioIcon').setAttribute('href',muted?'#quiet':'#sound');
@@ -287,7 +314,7 @@ function resetKeys(){
 }
 function mode(v){
  if(v==='title')villageLink?.leave();
- stopCall();stopThunder();
+ stopCall();stopStormSounds();
  if(pointer.touch){
   if(v!=='play'&&v!=='joining'&&v!=='results')motion.stop();
   if(v==='title')$('start').parentElement.before(steering);
@@ -312,14 +339,14 @@ function guide(){
   '<p><strong>Swipe</strong> up anywhere on the snow to cruise. Flick sideways to turn or keep holding for a longer turn. Swipe down to brake, hold down to reverse or tap to coast.</p>'+
   (motion.available?'<p><strong>Tilt</strong> forward to go and sideways to turn. Tilt back to brake or reverse. Tap <strong>Recenter</strong> to reset your grip.</p>':'')+
   '<p><strong>Stick</strong> works at any angle. Drag to steer or pull back to brake.</p>':'';
- return mobile+'<p><strong>Everyone aims and fires automatically.</strong> Steer for stars (+15), lamps (+2) and street gifts (+5).</p>'+
+ return mobile+'<p><strong>Auto-aim</strong> shoots obstacles in your path first, then rivals. Two hits let you smash through safely if you’re big enough. Three hits clear your path at any size.</p>'+
  '<p><strong>Bump into rivals to fuse!</strong> Stack up to seven heads, even giant on giant. Everyone steers. Equal opposite turns cancel. Pull in gifts and lamps, smash any building and split after '+CRASHES_TO_SPLIT+' crashes. New heads keep the crash count. Share pickups, keep your score.</p>'+
  '<p><strong>Hold your own arrow steady</strong> for one second to fire a free Wrecking Ball. Yours is the first arrow. The others can steer the opposite way. Dash becomes Giant Leap. Each rival launched earns every head +3.</p>'+
  '<p><strong>Blue gifts</strong> make you skate and throw faster for six seconds. If your rack is full, blue gifts trade one lamp for '+SHIELDS_PER_LAMP+' dash shields. Other gifts trade it for '+ULTRAS_PER_LAMP+' Blizzard shots.</p>'+
  '<p><strong>Turn on Ultra</strong> to spend one shield per dash and one Blizzard per throw. Shields make you invulnerable for the dash. Blizzards tag nearby rivals (+5 each) and start up to three showers. Switch off to save both.</p>'+
- '<p><strong>King of Christmas</strong> · Fuse at least three heads, fill your lamps and save a Blizzard shot and a dash shield. Press K or tap the gold crown to spend all your lamps, shots and shields. Catch the falling presents (+5). Lightning launches rivals (+3) for eight seconds.</p>'+
+ '<p><strong>King of Christmas</strong> · Stay fused with three or more heads for '+KING_CHARGE_TIME+' seconds. The storm starts automatically and costs nothing. A split resets the countdown. Catch the falling presents (+5). Lightning launches rivals (+3) for eight seconds.</p>'+
  rows.map(a=>lineHTML(...a)).join('')+
- '<p>Hits (+1) grow rivals. Three hits on scenery trigger a shower (+3), with +3 per fragment hit. Mint arrows launch you.</p>'
+ '<p>Collect stars (+15), lamps (+2) and street gifts (+5). Hits (+1) grow rivals. Three hits on scenery trigger a shower (+3), with +3 per fragment hit. Mint arrows launch you.</p>'
 }
 function panel(type,over,title,html,label){
  $('voiceControls').hidden=type!=='help'&&type!=='paused';
@@ -415,7 +442,6 @@ addEventListener('keydown',e=>{
  if(state!=='play')return;
  if(['Space','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(c))e.preventDefault();
  if(c==='Space'&&!e.repeat)useReserve();
- if(c==='KeyK'&&!e.repeat)useCrown();
  if(c==='Equal'||c==='NumpadAdd')changeZoom(1.09);
  if(c==='Minus'||c==='NumpadSubtract')changeZoom(.92);
  if(moveKeys.includes(c)){drive=false;swipe.reset()}
@@ -517,14 +543,6 @@ function useReserve(){
  if(villageLink)villageLink.action('ultra');else toggleReserve(g)
 }
 $('reserve').onclick=useReserve;
-function useCrown(){
- if(state==='play'&&villageLink){villageLink.action('king');return}
- if(state==='play'&&castKing(g)){
-  $('announce').textContent='King of Christmas! Eight seconds of snow, gifts and lightning.';
-  announceMove(g.call)
- }
-}
-$('crown').onclick=useCrown;
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);joystick.id=e.pointerId;stick.onpointermove(e)};
 stick.onpointermove=e=>{
  if(e.pointerId!==joystick.id)return;const b=stick.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2,n=Math.max(34,hypot(x,y));
@@ -533,21 +551,32 @@ stick.onpointermove=e=>{
 stick.onpointerup=stick.onpointercancel=e=>{if(e.pointerId===joystick.id){joystick.x=joystick.z=0;joystick.id=null;stick.firstElementChild.style.transform=''}};
 
 function setText(id,value){const el=$(id);if(el.textContent!==String(value))el.textContent=value}
-function crownHud(p){
- const button=$('crown'),s=g.storm;
- button.hidden=!s&&members(p).length<3&&!(p.ultras&&p.shields);
- const need=button.hidden||s?'':kingNeeds(p),ready=!button.hidden&&!s&&!need;
- if(ready&&button.disabled){
-  g.sound('crown');
-  $('announce').textContent='King of Christmas ready. '+(pointer.touch?'Tap the crown.':'Press K.')
- }else if(!ready&&!button.disabled&&!s&&!g.warn)$('announce').textContent='';
- button.disabled=!ready;
- button.classList.toggle('reigning',!!s);
- if(button.hidden)return;
- const remaining=s?Math.max(0,KING_TIME-(g.time-s.start)):0;
- setText('kingStatus',s?remaining.toFixed(1)+' s · '+s.strikes+'/'+KING_STRIKES+' strikes':
-  need?'Need '+need:pointer.touch?'Tap to unleash':'K · Unleash');
- if(s)$('kingTime').style.transform='scaleX('+remaining/KING_TIME+')'
+function crownHud(body){
+ const crown=$('crown'),storm=g.storm;
+ crown.hidden=!storm&&body.kingAt==null;
+ crown.classList.toggle('reigning',!!storm);
+ if(crown.hidden)return;
+ const left=Math.max(0,(storm?storm.start+KING_TIME:body.kingAt)-g.time);
+ const seconds=(Math.ceil(left*10-1e-8)/10).toFixed(1)+' s';
+ crown.classList.toggle('imminent',!storm&&left<=3);
+ setText('kingStatus',storm?seconds+' · '+storm.strikes+'/'+KING_STRIKES+' strikes':'Storm in '+seconds);
+ $('kingTime').style.transform='scaleX('+clamp(storm?left/KING_TIME:1-left/KING_CHARGE_TIME)+')';
+ if(storm&&g.announcedStorm!==storm.start){
+  g.announcedStorm=storm.start;
+  $('announce').textContent='King of Christmas! Eight seconds of snow, gifts and lightning.'
+ }
+}
+function callHud(){
+ const call=g.call,age=call&&g.time-call.time;
+ const banner=$('moveCall');
+ banner.hidden=!call||age>=call.duration;
+ if(banner.hidden)return false;
+ const [jp,,en,,second]=calls[call.kind];
+ // Match the two beats in the recorded shouts, even on narrow phones.
+ const caption=second&&age>=second.at?second:null;
+ setText('callJP',caption?.jp??jp);setText('callEN',caption?.en??en);
+ banner.style.setProperty('--accent',powers[call.kind]?.color||'#ffdc41');
+ return true
 }
 function hud(){
  const rem=Math.max(0,Math.ceil(DURATION-g.time)),p=localDriver(g),body=localBody(g),ranking=order();
@@ -563,7 +592,6 @@ function hud(){
  const rival=ranking.find(q=>q!==p);
  setText('leader',rival.points===0?'':driverName(g,rival).toUpperCase()+'  '+rival.points+' PTS');
  $('leader').hidden=!!body.crew;
- crownHud(p);
  $('crew').hidden=!body.crew;
  if(body.crew){
   const crew=p.host?[p,...body.crew.filter(q=>q!==p)]:body.crew,n=crew.length;
@@ -583,15 +611,7 @@ function hud(){
   $('ballFill').style.transform='scaleX('+p.ballCharge+')';
   setText('ballLabel',p.ballCharge===1?'BALL READY!':p.ballCharge?'WRECKING BALL '+Math.floor(p.ballCharge*100)+'%':'HOLD A DIRECTION')
  }
- const showCall=g.call&&g.time-g.call.time<g.call.duration;
- $('moveCall').hidden=!showCall;
- if(showCall){
-  const [jp,,en]=calls[g.call.kind];
-  // Two beats keep the shout readable even on narrow phones.
-  const title=g.call.kind==='giant'?jp.split('！')[g.time-g.call.time<.92?0:1]:jp;
-  setText('callJP',title+'！');setText('callEN',en);
-  $('moveCall').style.setProperty('--accent',powers[g.call.kind]?.color||'#ffdc41')
- }
+ const showCall=callHud();
  for(const kind of ['leap','giant','king']){
   const award=g.specials[kind],id=kind+'Score';
   $(id).hidden=!award||g.time-award.time>1.6;
@@ -640,6 +660,7 @@ function hud(){
  $('siren').classList.toggle('compact',!!(g.run&&g.run.t>1.25));
  $('siren').hidden=!run;
  if(run!==!!g.warn){g.warn=run;$('announce').textContent=run?'Sleigh run! Dodge coal and collect presents.':''}
+ crownHud(body);
  let hint='';
  if(!run&&g.time<4.2)hint=activeSteering==='Swipe'?swipeHint:activeSteering==='Tilt'?'Tilt forward to go · Back to brake':pointer.touch?'Steer with the stick · Auto-fire is on':'Point ahead or hold W · Auto-fire is on';
  else if(!run&&g.time<13&&!p.armed)hint=hasReserve(p)?(pointer.touch?'Tap Ultra to use your reserve':'Space switches Ultra on'):(full?'Blue gifts give shields · Others give shots':'Fill your lamps, then grab a gift');

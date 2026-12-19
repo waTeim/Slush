@@ -18,13 +18,13 @@ import (
 	"time"
 )
 
-var version = "7.0.0-beta.1"
+var version = "7.0.0-beta.2"
 
 func main() {
 	publicAddr := flag.String("listen", "127.0.0.1:5154", "game listener")
 	adminPort := flag.Int("inbox-port", 9090, "loopback-only inbox port")
 	assets := flag.String("assets", "src", "game directory")
-	data := flag.String("data", "data", "private feedback directory")
+	data := flag.String("data", "data", "private feedback and score directory")
 	flag.Parse()
 	proxies, err := trustedProxies(os.Getenv("SLUSH_TRUSTED_PROXY_CIDRS"))
 	if err != nil {
@@ -96,7 +96,10 @@ func gameHandler(assets string, box *store, proxies ...netip.Prefix) http.Handle
 		fmt.Fprintln(w, "ready")
 	})
 	mux.HandleFunc("POST /api/feedback", box.submit)
-	mux.Handle("GET /api/village", &village{physics: filepath.Join(assets, "play", "physics.js")})
+	board := openLeaderboard(box.dir)
+	mux.HandleFunc("GET /api/leaderboard", board.list)
+	mux.HandleFunc("POST /api/leaderboard", board.saveName)
+	mux.Handle("GET /api/village", &village{physics: filepath.Join(assets, "play", "physics.js"), board: board})
 	// Only serve these paths. The feedback directory and inbox never enter the public mux.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, r, filepath.Join(assets, "index.html"))

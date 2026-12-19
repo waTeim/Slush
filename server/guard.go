@@ -67,7 +67,7 @@ func (b *bucket) take(now time.Time, burst int, interval time.Duration) time.Dur
 }
 
 type budget struct {
-	requests, artwork, feedback bucket
+	requests, artwork, feedback, names bucket
 }
 
 const maxSources = 8192
@@ -84,7 +84,7 @@ func (l *limiter) allow(now time.Time, addr netip.Addr, r *http.Request) time.Du
 	defer l.mu.Unlock()
 	if !now.Before(l.nextSweep) {
 		for key, b := range l.clients {
-			if now.After(b.requests.next) && now.After(b.artwork.next) && now.After(b.feedback.next) {
+			if now.After(b.requests.next) && now.After(b.artwork.next) && now.After(b.feedback.next) && now.After(b.names.next) {
 				delete(l.clients, key)
 			}
 		}
@@ -105,6 +105,8 @@ func (l *limiter) allow(now time.Time, addr netip.Addr, r *http.Request) time.Du
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/api/feedback":
 		return b.feedback.take(now, 8, 30*time.Second)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/leaderboard":
+		return b.names.take(now, 16, 5*time.Second)
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, ".png"):
 		return b.artwork.take(now, 18, time.Second)
 	}

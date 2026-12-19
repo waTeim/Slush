@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#091533">
-<title>SLUSH.EXE · V7.0 Beta 1 — Winter Wonderland Mayhem</title>
+<title>SLUSH.EXE · V7.0 Beta 2 — Winter Wonderland Mayhem</title>
 
 <link rel="stylesheet" href="src/play/game.css">
 </head>
@@ -27,7 +27,7 @@
   <button class="square" id="break" aria-label="Pause round" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
  </div>
  <section id="landing" aria-label="Start a round">
-  <div class="kicker"><i></i> V7.0 BETA 1 <b> / </b> ALPINE DRIFT</div>
+  <div class="kicker"><i></i> V7.0 BETA 2 <b> / </b> ALPINE DRIFT</div>
   <h1>Get big. Lose control.<br>Wreck the village.</h1>
   <div id="steering" role="group" aria-label="Steering" hidden>
    <span>Steering</span>
@@ -63,10 +63,10 @@
    <div><strong id="powerName"></strong><b id="powerTime"></b></div>
    <span id="powerTip"></span><div id="duration"></div>
   </div>
-  <button id="crown" type="button" hidden disabled aria-keyshortcuts="K" title="King of Christmas (K) · Spend all lamps, shots and shields">
+  <div id="crown" hidden role="timer" aria-label="King of Christmas">
    <svg aria-hidden="true" viewBox="0 0 38 34"><path d="M5 25 2 8l10 7 7-12 7 12 10-7-3 17Z M6 30h26"/><path d="m19 14 3 4-3 4-3-4Z" fill="#ff3259" stroke="none"/></svg>
    <strong>King of Christmas</strong><small id="kingStatus"></small><i id="kingTime"></i>
-  </button>
+  </div>
   <div id="meterDash"><button id="dash" title="Dash (Shift)" aria-label="Dash"><svg><use href="#bolt"/></svg><span id="ready"></span></button><small id="dashKey">DASH</small></div>
   <div id="stick"><div></div></div>
   <div id="swipeCue" hidden><b id="swipeAction">↑ Swipe</b><small id="swipeTip">to cruise</small></div>

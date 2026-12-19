@@ -54,17 +54,24 @@ assert(backLight.steps<backHeavy.steps&&backHeavy.steps<backIce.steps);
  assert(p.z>-BOUND_Z&&p.z<-BOUND_Z+1.5);
  assert.equal(p.heading,0);assert.equal(g.yaw,0);
 }
-// Back over a missed present. A locked building behind it should still
-// cost a level on impact, even though reversing stops at the wall.
-{
+// Back over a missed present. With no shots the locked tower still stops
+// a reversing skater. With auto-fire the shower clears the same route.
+for(const firing of [false,true]){
  const g=newRound(),p=g.people[0];
  g.people.length=1;g.stars=[];g.next=Infinity;
  p.mass=1;p.lamps=1;
+ if(!firing)p.cool=Infinity;
  const gift={k:9,x:p.x,z:p.z-5,r:.82,down:0};
  const tower={k:2,x:p.x,z:p.z-13,r:2.56,need:5,down:0};
  g.world=[gift,tower];
  for(let i=0;i<200&&!p.crash;i++)step(g,dt,{x:0,z:0,brake:true,turn:0});
- assert.equal(g.gifts,1);assert(p.ultras>0&&p.crash>0);
+ assert.equal(g.gifts,1);assert(p.ultras>0);
+ if(firing){
+  assert(tower.down>0&&p.reversing&&p.speed>0);
+  assert.equal(p.crash,0);assert.equal(g.snowfalls,1);
+  continue
+ }
+ assert(p.crash>0);
  assert.equal(tower.down,0);assert.equal(p.speed,0);
  assert.equal(p.heading,0);assert.equal(g.yaw,0);
  assert(p.mass<2)

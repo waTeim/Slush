@@ -60,7 +60,7 @@ networkPolicy:
     app.kubernetes.io/name: ingress-nginx
     app.kubernetes.io/component: controller
 
-# One Slush process writes feedback to /data. A supplied claim is never managed by Helm.
+# One Slush process writes feedback and scores to /data. A supplied claim is never managed by Helm.
 persistence:
   existingClaim: ""
   storageClass: ""  # Empty uses the cluster default. Use "-" for no storage class.
