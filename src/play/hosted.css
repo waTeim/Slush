@@ -1,12 +1,12 @@
 /* Hosted menus and feedback controls. */
 :root{--village:url(market.png)}
 .iconDefs{display:none}
-#game:not([data-mode=help]) .betaIntro{display:none}
-.betaLinks{display:flex;gap:clamp(14px,1.65vw,28px);align-items:center;flex-wrap:wrap}
-.betaLinks button,#panelFeedback{font:800 1rem/1.4 Arial,sans-serif;padding:6px 0;margin-top:16px;text-decoration:underline;text-underline-offset:4px;text-shadow:0 2px 5px #000}
+#game:not([data-mode=help]) .helpIntro{display:none}
+.menuLinks{display:flex;gap:clamp(14px,1.65vw,28px);align-items:center;flex-wrap:wrap}
+.menuLinks button,#panelFeedback{font:800 1rem/1.4 Arial,sans-serif;padding:6px 0;margin-top:16px;text-decoration:underline;text-underline-offset:4px;text-shadow:0 2px 5px #000}
 .feedbackLink{color:var(--aqua)}
 #shareGame{color:#fff3c5}
-.betaLinks button:hover,#panelFeedback:hover{color:#ffdb40}
+.menuLinks button:hover,#panelFeedback:hover{color:#ffdb40}
 #panelFeedback{margin:0 0 5px}
 #game:not([data-mode=paused]):not([data-mode=end]) #panelFeedback{display:none}
 #feedback{box-sizing:border-box;color:white;position:fixed;max-height:calc(100dvh - 22px);width:min(448px,94vw);padding:clamp(20px,3.5vh,32px);background:radial-gradient(ellipse at top left,#18396a,#0a142f 60%);border:1px solid #84eaff87;border-radius:18px;box-shadow:0 20px 80px #0009;touch-action:pan-y;overflow:auto;overscroll-behavior:contain}
@@ -37,9 +37,9 @@
 #fbThanks .go{min-height:46px;font-size:1rem;margin:5px 0 9px}
 #fbText{margin-top:20px}
 #feedback .context{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-aspect-ratio:6/5){.betaLinks{justify-content:center}}
-@media(max-width:660px),(max-height:630px){#landing .betaLinks button{font-size:.88rem;margin-top:11px}.betaLinks{gap:10px 16px}}
-@media(max-width:365px){#landing .betaLinks{gap:7px}#landing .betaLinks button{font-size:.8rem}}
+@media(max-aspect-ratio:6/5){.menuLinks{justify-content:center}}
+@media(max-width:660px),(max-height:630px){#landing .menuLinks button{font-size:.88rem;margin-top:11px}.menuLinks{gap:10px 16px}}
+@media(max-width:365px){#landing .menuLinks{gap:7px}#landing .menuLinks button{font-size:.8rem}}
 
 /* Keep the public village first and both local options within thumb reach. */
 #join svg{width:1.42em;height:1.1em}

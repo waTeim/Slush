@@ -10,15 +10,14 @@ function screenTilt(beta,gamma,angle){
  // Near vertical, blend back to the signed normal and limit roll sensitivity.
  const flat=Math.min(1,Math.max(0,2*up));
  const normal=up+flat*(Math.hypot(right,up)-up);
- // The screen normal is independent of portrait/landscape. At 65° from
- // face-up there is less than one full steering range left before vertical.
+ // Use the same upright threshold for Auto in portrait and landscape.
  return {roll:Math.atan2(right,Math.max(.5,up))/rad,pitch:Math.atan2(top,normal)/rad,
   upright:up<=Math.cos(65*rad)}
 }
 
-function tiltAxis(degrees){
+function tiltAxis(degrees,limit){
  const amount=Math.abs(degrees);
- return amount<=3?0:Math.sign(degrees)*Math.min(1,(amount-3)/22)
+ return amount<=3?0:Math.sign(degrees)*Math.min(1,(amount-3)/(limit-3))
 }
 
 class TiltSteering{
@@ -90,11 +89,14 @@ class TiltSteering{
   // Browsers can suppress events while still. Don't drop an idle phone,
   // but never keep driving indefinitely on a lost stream.
   if(now-this.lastAt>2500&&(this.turn||this.drive)){this.stop('unavailable');return}
-  const ease=1-Math.exp(-dt/.065);
-  this.roll+=(this.last.roll-this.neutral.roll-this.roll)*ease;
+  // Limit roll before smoothing so leaning past full lock doesn't add
+  // delay when straightening out. Match the village's 1% steering steps.
+  const fullTurn=15,roll=clamp(this.last.roll-this.neutral.roll,-fullTurn,fullTurn);
+  this.roll+=(roll-this.roll)*(1-Math.exp(-dt/.040));
+  this.turn=Math.round(100*tiltAxis(this.roll,fullTurn))/100;
+  // Keep the original forward and brake response independent of steering.
   const pitch=(this.last.pitch-this.neutral.pitch+540)%360-180;
-  this.pitch+=(pitch-this.pitch)*ease;
-  this.turn=tiltAxis(this.roll);
-  this.drive=tiltAxis(this.pitch)
+  this.pitch+=(pitch-this.pitch)*(1-Math.exp(-dt/.065));
+  this.drive=tiltAxis(this.pitch,25)
  }
 }

@@ -49,7 +49,7 @@ is needed. Keep one replica so every client reaches the same in-memory
 village. A rollout ends the current match. Check the new route by choosing
 **Join village** from two browsers and confirming **2/7 online**.
 
-For V7.0 Beta 2, upgrade the image and chart together so the public host
+For V7.0.0, upgrade the image and chart together so the public host
 serves `/api/leaderboard`. Nicknames and scores live in `/data/leaderboard.json`
 on the existing feedback claim. No new volume, port or database is needed.
 Join with a nickname, finish a round and refresh the page to check that
@@ -163,7 +163,7 @@ before relying on pod selectors. Test the HTTPS route separately.
    submit a test note, and the public hostname serves no inbox or probes.
 
 The game has no login. Anyone who can reach the public hostname can play.
-For an invite-only beta, require authentication at the edge.
+For an invite-only game, require authentication at the edge.
 
 ## Deploy and connect
 

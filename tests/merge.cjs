@@ -7,6 +7,7 @@ const left={...ahead,turn:-1},right={...ahead,turn:1};
 function tick(g,n=1,input=idle){for(let i=0;i<n;i++)step(g,dt,input)}
 function setup(free=false){
  const g=newRound(undefined,undefined,free);
+ g.random=()=>0; // Centre shots for deterministic hit and scoring checks.
  const [p,q,r]=g.people;
  g.world=[];g.stars=[];g.next=Infinity;g.people.length=2;
  Object.assign(p,{x:0,z:0,y:0,heading:0,speed:6});

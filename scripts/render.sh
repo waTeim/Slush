@@ -13,7 +13,7 @@ esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp k8s/*.yaml "$tmp/"
-sed "s|image: slush:7.0.0-beta.2|image: \"$IMAGE\"|" k8s/deployment.yaml > "$tmp/deployment.yaml"
+sed "s|image: slush:7.0.0|image: \"$IMAGE\"|" k8s/deployment.yaml > "$tmp/deployment.yaml"
 if [ -n "$PULL_SECRET" ]; then
   check_name PULL_SECRET "$PULL_SECRET"
   sed "s|# imagePullSecrets: .*|imagePullSecrets: [{name: \"$PULL_SECRET\"}]|" "$tmp/deployment.yaml" > "$tmp/patched"

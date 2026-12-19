@@ -11,7 +11,7 @@ else ifneq ($(strip $(IMAGE)$(REGISTRY)$(TAG)),)
 HELM_SOURCE = --set-string "image.reference=$(IMAGE)"
 endif
 
-TAG           ?= 7.0.0-beta.2
+TAG           ?= 7.0.0
 REGISTRY      ?=
 IMAGE         ?= $(if $(REGISTRY),$(REGISTRY)/)slush:$(TAG)
 # Strip the tag from the last path component only, preserving registry ports.

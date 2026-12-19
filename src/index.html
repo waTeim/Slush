@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#091533">
-<title>SLUSH.EXE · V7.0 Beta 2 · Alpine Drift</title>
+<title>SLUSH.EXE · V7.0.0 · Alpine Drift</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="description" content="Roll through a Christmas village, launch off snowy ridges and bury six rivals in snowballs. Steer, collect lamps and turn gifts into Blizzard shots and dash shields.">
-<meta property="og:title" content="SLUSH.EXE · Alpine Drift · V7.0 Beta 2">
+<meta property="og:title" content="SLUSH.EXE · Alpine Drift · V7.0.0">
 <meta property="og:description" content="Get big. Lose control. Wreck the village. A 2½-minute snowball free-for-all for your browser.">
 <meta property="og:type" content="website">
 <meta name="delivery" content="online">
 <link rel="icon" href="/play/favicon.svg">
 <meta property="og:image" content="/play/cover.png">
 <link rel="preload" as="image" href="/play/village.png">
-<link rel="stylesheet" href="/play/game.css?v=7.0.0-beta.2">
-<link rel="stylesheet" href="/play/beta.css?v=7.0.0-beta.2">
+<link rel="stylesheet" href="/play/game.css?v=7.0.0">
+<link rel="stylesheet" href="/play/hosted.css?v=7.0.0">
 </head>
 <body>
 <svg class="iconDefs" xmlns="http://www.w3.org/2000/svg">
@@ -36,7 +36,7 @@
   <button class="square" id="break" aria-label="Pause round" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
  </div>
  <section id="landing" aria-label="Start a round">
-  <div class="kicker"><i></i> V7.0 BETA 2 <b> / </b> ALPINE DRIFT</div>
+  <div class="kicker"><i></i> V7.0.0 <b> / </b> ALPINE DRIFT</div>
   <h1>Get big. Lose control.<br>Wreck the village.</h1>
   <div class="villageName">
    <input id="nickname" type="text" aria-label="Public village nickname" aria-describedby="nameStatus" placeholder="Nickname (optional)" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
@@ -55,7 +55,7 @@
    <button class="minor" id="start"><span>Solo 2:30</span></button>
    <button class="minor" id="roam"><span>Free roam</span></button>
    </div>
-  <div class="betaLinks">
+  <div class="menuLinks">
    <button id="help">How to play</button>
    <button type="button" class="feedbackLink" data-feedback>Give feedback</button>
    <button type="button" id="shareGame" hidden>Copy link</button>
@@ -115,7 +115,7 @@
     <div class="kicker" id="above"></div>
     <h2 id="dialogTitle"></h2>
     <button type="button" class="feedbackLink" data-feedback id="panelFeedback">Give feedback</button>
-    <p class="betaIntro">Join the public village to take over a bot. Play solo against six bots or explore in Free roam.</p>
+    <p class="helpIntro">Join the public village to take over a bot. Play solo against six bots or explore in Free roam.</p>
     <div id="voiceControls" hidden>
      <label for="voiceMode">Japanese voice</label>
      <select id="voiceMode"><option value="announcer">Announcer</option><option value="device">Device</option><option value="arcade">Arcade</option></select>
@@ -130,7 +130,7 @@
  <dialog id="feedback" aria-labelledby="fbTitle">
   <form id="report">
    <button class="fbClose" type="button" aria-label="Close feedback">×</button>
-   <div class="kicker"><i></i> V7.0 BETA 2 <b>/</b> <span class="context">Alpine Drift</span></div>
+   <div class="kicker"><i></i> V7.0.0 <b>/</b> <span class="context">Alpine Drift</span></div>
    <h2 id="fbTitle">How was the ride?</h2>
    <fieldset>
     <legend>Would you play again?</legend>
@@ -157,7 +157,7 @@
    <textarea id="fbText" readonly hidden aria-label="Select this feedback to copy"></textarea>
   </form>
   <section id="fbThanks" hidden>
-   <div class="kicker"><i></i> SLUSH.EXE <b>/</b> V7.0 BETA 2</div>
+   <div class="kicker"><i></i> SLUSH.EXE <b>/</b> V7.0.0</div>
    <h2 tabindex="-1">Thanks for playing!</h2>
    <p></p>
    <button class="go" type="button" id="fbBack"><span>Back to game</span></button>
@@ -167,15 +167,15 @@
 </main>
 <img hidden id="marketAsset" alt="" src="/play/market.png">
 <img hidden id="villageAsset" alt="" src="/play/village.png">
-<script src="/play/physics.js?v=7.0.0-beta.2"></script>
-<script src="/play/render.js?v=7.0.0-beta.2"></script>
-<script src="/play/valley.js?v=7.0.0-beta.2"></script>
-<script src="/play/announcer.js?v=7.0.0-beta.2"></script>
-<script src="/play/voice.js?v=7.0.0-beta.2"></script>
-<script src="/play/tilt.js?v=7.0.0-beta.2"></script>
-<script src="/play/swipe.js?v=7.0.0-beta.2"></script>
-<script src="/play/game.js?v=7.0.0-beta.2"></script>
-<script src="/play/village.js?v=7.0.0-beta.2"></script>
-<script src="/play/beta.js?v=7.0.0-beta.2"></script>
+<script src="/play/physics.js?v=7.0.0"></script>
+<script src="/play/render.js?v=7.0.0"></script>
+<script src="/play/valley.js?v=7.0.0"></script>
+<script src="/play/announcer.js?v=7.0.0"></script>
+<script src="/play/voice.js?v=7.0.0"></script>
+<script src="/play/tilt.js?v=7.0.0"></script>
+<script src="/play/swipe.js?v=7.0.0"></script>
+<script src="/play/game.js?v=7.0.0"></script>
+<script src="/play/village.js?v=7.0.0"></script>
+<script src="/play/feedback.js?v=7.0.0"></script>
 </body>
 </html>

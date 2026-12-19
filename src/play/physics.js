@@ -171,7 +171,7 @@ function body(i,x,z){
  return {i,x,z,vx:0,vz:0,y:elevation(x,z),vy:0,air:false,jumpLock:0,jumps:0,lamps:0,lampsTaken:0,ultras:0,ultrasFired:0,shields:0,shieldsUsed:0,shielded:false,armed:false,
  mass:.24,points:0,hit:0,cool:0,arm:0,dash:0,boost:0,
  crew:null,host:null,kingAt:null,crashesLeft:0,grace:0,merges:0,maxHeads:1,ballCharge:0,leaping:false,
- direction:'',vote:0,leapHits:0,ballHits:0,kingHits:0,kingGifts:0,
+ direction:'',vote:0,leapHits:0,ballHits:0,kingCasts:0,kingHits:0,kingGifts:0,
  speed:0,reversing:false,lean:0,heading:0,crash:0,breaks:0,chain:0,ice:false,drift:0,skid:0,roll:0,wobble:0,wait:0,tx:x,tz:z,face:i?Math.PI:0,armSpan:.32,power:null,active:0};
 }
 function basis(yaw){return {rx:cos(yaw),rz:-sin(yaw),fx:sin(yaw),fz:cos(yaw)}}
@@ -231,7 +231,7 @@ function village(){
 function newRound(sound=()=>{},visual=()=>{},free=false){
  const g={time:0,free,number:0,next:4.2,yaw:0,run:null,storm:null,kings:0,world:village(),
   people:[[0,-6.2],[-9,5.5],[10,6],[6,15],[-62,52],[63,-49],[-67,-51]].map((a,i)=>body(i,...a)),
-  stars:zones.map(a=>({...a,taken:false})),found:0,peak:1,balls:[],sound,visual,
+  stars:zones.map(a=>({...a,taken:false})),found:0,peak:1,balls:[],sound,visual,random:Math.random,
   call:null,callTimes:{},specials:{},aim:null,tags:0,spray:0,snowfalls:0,patches:[],evaded:0,pickups:[],gifts:0,collected:0,tracks:[],toast:'',until:0};
  return g
 }
@@ -288,17 +288,18 @@ function updateCrown(g){
  let ready=null;
  for(const body of g.people){
   if(!body.crew)continue;
-  if(body.crew.length<3||!body.crew.some(human)){body.kingAt=null;continue}
+  if(body.crew.length<3){body.kingAt=null;continue}
   body.kingAt??=g.time+KING_CHARGE_TIME;
   // One sky per village. A second giant keeps its place while it stays fused.
   if(body.kingAt<=g.time+1e-9&&(!ready||body.kingAt<ready.kingAt))ready=body
  }
  if(!ready||g.storm)return;
  ready.kingAt=g.time+KING_CHARGE_TIME;
- // Follow a human even when a bot is the lead head. Credit the original
- // crew for all six strikes, including any that land after a split.
- const p=ready.crew.find(human);
+ // Follow the first human or the lead bot. The original crew keeps
+ // the cast and lightning credit even if the giant splits.
+ const p=ready.crew.find(human)??ready;
  g.storm={start:g.time,caster:p.i,crew:ready.crew.slice(),falling:[],dropped:0,strikes:0,bolt:null};
+ for(const driver of ready.crew)driver.kingCasts++;
  g.kings++;
  if(g.emit)g.emit(null,'call','king');else callMove(g,'king');
  g.sound('king');
@@ -563,7 +564,7 @@ function throwAt(g,p,q,ground=false){
  const giant=crew&&p.ballCharge>=1&&!ground;
  const ultra=!giant&&p.armed&&p.ultras>0&&!ground;
  const power=giant?'giant':ultra?'ultra':p.power,speed=p.power==='turbo'?35:28;
- // Spread automatic volleys across the shared body.
+ // Each head throws from its own position across the shared body.
  const offset=giant||!crew?0:(2*crew.indexOf(p)/(crew.length-1)-1)*.57*scaleOf(p);
  const x=p.x+cos(p.heading)*offset,z=p.z-sin(p.heading)*offset,y=p.y+headY(p)*.85;
  const t=clamp(distance(q,p)/speed,.12,1.35),lead=ground?0:.75;
@@ -572,7 +573,16 @@ function throwAt(g,p,q,ground=false){
  const atTarget=elevation(tx,tz);
  const inAir=ground||scenery?0:Math.max(0,clearance(q)+q.vy*flight-8.5*flight*flight);
  const ty=atTarget+(scenery?Math.min(4.8,heightOf(q)*.61):ground?.05:headY(q)*.7+inAir);
- const vx=(tx-x)/flight,vz=(tz-z)/flight,vy=(ty-y+6.5*flight*flight)/flight;
+ let vx=(tx-x)/flight,vz=(tz-z)/flight;
+ const vy=(ty-y+6.5*flight*flight)/flight;
+ if(crew&&!ground){
+  // Box–Muller gives each throw an independent Gaussian yaw around its
+  // lead angle. Rotate horizontally to keep speed and flight arc intact.
+  const sigma=(crew.length+1)*Math.PI/180; // 3° for a pair, +1° per additional head.
+  const normal=sqrt(-2*Math.log1p(-g.random()))*cos(TAU*g.random());
+  const angle=normal*sigma,c=cos(angle),s=sin(angle);
+  [vx,vz]=[vx*c+vz*s,vz*c-vx*s]
+ }
  const snow=(.28+.045*p.mass)*(ultra?2:power==='thunder'?1.5:1);
  const r=giant?1.5:(ultra?.72:power==='thunder'?.54:.235)*(.95+.125*p.mass);
  const shot={x,y,z,vx,vy,vz,age:0,owner:p,power,r,snow};
@@ -666,11 +676,11 @@ function intent(g,p,dt,input){
   if(p.pickup){p.tx=p.pickup.x;p.tz=p.pickup.z;p.wait=.45}
  }
  if(p.wait<0||hypot(p.tx-p.x,p.tz-p.z)<1.45){
-  const a=Math.random()*TAU,r=6+11*Math.random();
+  const a=g.random()*TAU,r=6+11*g.random();
   // A co-driver can't chase their own body. Pick a route of their own.
   const goal=p!==me&&p.host!==me&&(dist<24||p.i<=2)?me:zones[(p.i+Math.floor(g.time/42))%5];
   p.tx=clamp(goal.x+sin(a)*r,-101,101);p.tz=clamp(goal.z+cos(a)*r,-83,83);
-  p.wait=1.3+Math.random()*2.3
+  p.wait=1.3+g.random()*2.3
  }
  // A giant with a human head leaves the Dash button in human hands.
  const leap=p.crew&&!p.crew.some(human)&&dist>30&&dist<44;
@@ -924,8 +934,7 @@ function shockwave(g,crew,center,kind){
 }
 // A falling parcel keeps its landing spot even when the player turns.
 // Try adjacent lanes to avoid buildings and marked coal landing zones.
-function stormSpot(g,side,ahead){
- const p=g.people[g.storm.caster],b=basis(g.online?p.heading:g.yaw);
+function stormSpot(g,p,b,side,ahead){
  for(const dz of [0,6,-6,12,-12])for(const dx of [0,5,-5,10,-10]){
   const spot=local(p,b,side+dx,ahead+dz);
   spot.x=clamp(spot.x,2-BOUND_X,BOUND_X-2);
@@ -937,9 +946,12 @@ function stormSpot(g,side,ahead){
 }
 function kingStorm(g){
  const s=g.storm,t=g.time-s.start+1e-9,p=g.people[s.caster];
+ // The solo camera only follows the local skater. Rival storms follow
+ // their own caster's heading for both presents and lightning.
+ const b=basis(!g.online&&human(p)?g.yaw:p.heading);
  while(s.dropped<KING_GIFTS&&t>=s.dropped*.25){
   const i=s.dropped++,lane=[-1,1,0,1,-1,0][i%6];
-  const spot=stormSpot(g,lane*(8+i%5*2)+sin(i*7)*2,12+i*8%21);
+  const spot=stormSpot(g,p,b,lane*(8+i%5*2)+sin(i*7)*2,12+i*8%21);
   s.falling.push({...spot,born:i*.25,fall:1.25+.1*(i%4),power:i%3===1?'turbo':null})
  }
  for(let i=s.falling.length-1;i>=0;i--){
@@ -950,7 +962,7 @@ function kingStorm(g){
   g.visual('land',d.x,elevation(d.x,d.z),d.z,'king')
  }
  if(s.strikes<KING_STRIKES&&t>=.65+s.strikes*1.2){
-  const n=s.strikes++,b=basis(g.online?p.heading:g.yaw);
+  const n=s.strikes++;
   // With seven heads together there are no rivals. Strike the ground
   // instead so the lightning still leaves fresh powder along the route.
   const rivals=g.people.filter(q=>{
@@ -958,7 +970,7 @@ function kingStorm(g){
    const x=q.x-p.x,z=q.z-p.z,forward=x*b.fx+z*b.fz;
    return forward>3&&forward<38&&abs(x*b.rx+z*b.rz)<9+forward*.55
   });
-  const {x,z}=rivals.length?rivals[n%rivals.length]:stormSpot(g,(n%2?1:-1)*(9+n%3*3),16+n%3*5);
+  const {x,z}=rivals.length?rivals[n%rivals.length]:stormSpot(g,p,b,(n%2?1:-1)*(9+n%3*3),16+n%3*5);
   s.bolt={x,z,n,time:g.time};
   shockwave(g,s.crew,s.bolt,'king');
   g.visual('flurry',x,elevation(x,z)+.3,z);

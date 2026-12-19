@@ -67,4 +67,39 @@ for(const [mass,hits,safe] of [[3,2,true],[1.5,2,false],[3,1,false]]){
  assert.deepEqual([p.mass,rival.mass],weight);
  assert.equal(p.lamps+rival.lamps,2);assert.equal(p.breaks+rival.breaks,2)
 }
-console.log('Passed route targeting, body width, jump clearance, off-route showers and two-hit smashes.');
+
+// Measure yaw from each head's launch point to a moving rival's predicted
+// position. A seeded sample distinguishes a Gaussian from a uniform fan.
+let seed=218907;
+for(let n=1;n<=7;n++){
+ const g=newRound(),rival={...g.people[1],x:0,z:18,vx:4,vz:0,vy:0};
+ g.random=()=>((seed=seed*16807%2147483647)/2147483647);
+ g.people.length=n;g.stars=[];g.next=Infinity;
+ for(const p of g.people)Object.assign(p,{x:0,z:0,y:elevation(0,0),human:true});
+ g.world=[house(0,18),house(-18,0),house(18,0)];
+ step(g,dt,{x:0,z:0,turn:0});
+ assert.equal(g.aim,g.world[0]);
+ assert.equal(g.balls.length,n);
+ assert.equal(new Set(g.balls.map(s=>s.owner)).size,n);
+ assert(g.balls.every(s=>s.vz>0));
+ const leadX=rival.vx*.75*rival.z/28,sigma=n+1,count=4096;
+ let sum=0,squares=0,central=0,tails=0;
+ for(let i=0;i<count;i++){
+  const p=g.people[i%n];p.cool=0;
+  assert(throwAt(g,p,rival));
+  const s=g.balls.pop(),dx=leadX-s.x,dz=rival.z-s.z;
+  const degrees=Math.atan2(s.vx*dz-s.vz*dx,s.vx*dx+s.vz*dz)*180/Math.PI;
+  assert(Math.abs(Math.hypot(s.vx,s.vz)-28)<1e-8);
+  if(n===1){assert(Math.abs(degrees)<1e-8);continue}
+  const z=degrees/sigma;
+  sum+=z;squares+=z*z;
+  if(Math.abs(z)<=1)central++;
+  if(Math.abs(z)>2)tails++
+ }
+ if(n===1)continue;
+ assert(Math.abs(sum/count)<.05);
+ assert(Math.abs(Math.sqrt(squares/count)-1)<.04);
+ assert(Math.abs(central/count-.683)<.03);
+ assert(Math.abs(tails/count-.046)<.015)
+}
+console.log('Passed route targeting, jump clearance, snow showers, clean smashes and Gaussian giant volleys.');

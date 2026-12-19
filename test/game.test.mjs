@@ -6,7 +6,7 @@ import { session } from './headless.mjs';
 import { bundle } from '../scripts/build.mjs';
 import sim from '../src/play/physics.js';
 
-test('release defaults and hosted asset versions match the chart', () => {
+test('release defaults, page labels and hosted asset versions match the chart', () => {
   const source = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
   const version = source('chart/Chart.yaml').match(/^appVersion:\s*"([^"]+)"/m)[1];
   for (const [path, pattern] of [
@@ -20,6 +20,12 @@ test('release defaults and hosted asset versions match the chart', () => {
     assert.equal(source(path).match(pattern)?.[1], version, path);
   }
   const hosted = source('src/index.html');
+  const label = 'V' + version;
+  for (const page of [hosted, source('index.html')]) {
+    assert.ok(page.match(/<title>([^<]+)<\/title>/)[1].includes(label));
+    assert.ok(page.includes('<div class="kicker"><i></i> ' + label + ' <b>'));
+  }
+  assert.ok(hosted.match(/property="og:title" content="([^"]+)"/)[1].includes(label));
   for (const [, asset, tag] of hosted.matchAll(/(?:src|href)="(\/play\/[^"?]+\.(?:js|css))(?:\?v=([^"]+))?"/g)) {
     assert.equal(tag, version, asset);
   }
@@ -138,6 +144,33 @@ test('automatic crown counts down on the match clock, respects pause and resets 
   assert.equal(game.round.storm, null);
   assert.equal(game.round.kings, 0);
   assert.equal(game.round.people[0].kingAt, null);
+});
+
+test('a distant bot giant announces its storm without crediting the solo player', () => {
+  const game = session();
+  game.begin(42);
+  const g = game.round;
+  g.people.length = 4;
+  g.world = [];
+  g.stars = [];
+  g.next = Infinity;
+  for (const p of g.people) {
+    const x = p.i ? 65 : -80;
+    Object.assign(p, { x, z: -80, y: sim.elevation(x, -80), tx: x, tz: 85, wait: 50, cool: Infinity });
+  }
+  for (let t = 100; t <= 10100; t += 50) game.frame(t);
+  assert.equal(game.element('crown').hidden, true);
+  assert.equal(g.storm, null);
+  game.frame(10150);
+  assert.equal(g.storm.caster, 1);
+  assert.equal(game.element('crown').hidden, false);
+  assert.equal(game.element('callJP').textContent, '聖夜の王…');
+  for (let t = 10200; t <= 18200; t += 50) game.frame(t);
+  assert.equal(game.element('crown').hidden, true);
+  g.time = sim.DURATION - 1 / 90;
+  game.frame(18250);
+  assert.equal(game.screen, 'end');
+  assert.match(game.element('description').innerHTML, /Storms you cast 0 of 1/);
 });
 
 test('Space and the Ultra button switch once, pause safely and reset each round', () => {
@@ -836,6 +869,35 @@ test('Tilt asks on Play, holds the clock, calibrates, coasts, turns and reverses
   assert.equal(listeners.size, 0);
   game.click('home');
   assert.equal(game.screen, 'title');
+});
+
+test('Tilt responds to small corrections and releases a hard turn promptly', () => {
+  const {game, sample, advance} = phone();
+  game.click('useTilt');
+  game.click('roam');
+  sample(35, 0);
+  advance(260);
+  for (const sign of [1, -1]) {
+    sample(35, sign * 2);
+    advance(200);
+    assert.equal(game.controls.turn, 0);
+    assert.equal(game.controls.z, 0);
+    sample(35, sign * 6);
+    advance(60);
+    assert.ok(sign * game.controls.turn > .12);
+    advance(240);
+    assert.ok(Math.abs(game.controls.turn - sign * .25) < .01);
+    sample(35, sign * 15);
+    advance(300);
+    assert.equal(game.controls.turn, sign);
+    assert.equal(game.controls.brake, false);
+    sample(35, sign * 40);
+    advance(300);
+    sample(35, 0);
+    advance(80);
+    assert.equal(game.controls.turn, 0);
+    assert.equal(game.controls.brake, false);
+  }
 });
 
 test('Tilt follows the visible screen and finds neutral again after rotation', () => {

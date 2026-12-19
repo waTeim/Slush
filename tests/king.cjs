@@ -33,6 +33,7 @@ for(let n=3;n<=7;n++){
  tick(g);assert.equal(g.kings,1);assert.equal(g.call.kind,'king');
  assert.deepEqual(g.people.map(reserves),saved);
  assert.deepEqual(g.storm.crew,g.people);
+ assert(g.people.every(q=>q.kingCasts===1));
  tick(g,due-1);assert.equal(g.kings,1);
  tick(g);assert.equal(g.kings,2)
 }
@@ -67,6 +68,30 @@ function trigger(g){
   assert.equal(q.points,5*q.kingGifts)
  }
  p.crashesLeft=0;tick(g,720);assert.equal(g.pickups.length,0)
+}
+{
+ // A solo player facing the other way sees a rival bot storm. Its first
+ // present and lightning bolt both go forward from the giant.
+ const sounds=[],g=newRound(key=>sounds.push(key)),idle={x:0,z:0,turn:0};
+ g.people.length=4;g.world=[];g.stars=[];g.next=Infinity;g.yaw=Math.PI;
+ const [me,...bots]=g.people;
+ Object.assign(me,{x:0,z:22,heading:Math.PI,cool:Infinity});
+ for(const q of bots)Object.assign(q,{x:0,z:0,tx:0,tz:75,wait:20,cool:Infinity});
+ step(g,1/90,idle);
+ const lead=bots[0];
+ assert.equal(lead.kingAt,g.time+KING_CHARGE_TIME);
+ lead.kingAt=g.time+1/90;
+ step(g,1/90,idle);
+ assert.equal(g.storm.caster,lead.i);assert.deepEqual(g.storm.crew,bots);
+ assert.equal(g.call.kind,'king');assert(sounds.includes('king'));
+ step(g,1/90,idle);
+ assert(g.storm.falling[0].z>lead.z);
+ for(let i=0;i<58;i++)step(g,1/90,idle);
+ assert.equal(g.storm.strikes,1);assert(me.air);
+ assert.equal(me.kingCasts,0);assert.equal(me.kingHits,0);assert(!g.specials.king);
+ for(const q of bots){
+  assert.equal(q.kingCasts,1);assert.equal(q.kingHits,1);assert.equal(q.points,3)
+ }
 }
 {
  // The original crew keeps lightning credit after a split. An opposing

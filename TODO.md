@@ -15,5 +15,5 @@
 
 ## Icecream ingress
 
-- [ ] **Verify client IPs and per-player rate limits.** The shared MetalLB Service uses `externalTrafficPolicy: Cluster`. Keep shared limits for the friends beta. Later, compare requests from two external networks in the controller logs and verify which addresses Slush receives. Only configure `trustedProxyCIDRs` after confirming the proxy overwrites `X-Real-IP` with a verified client address.
+- [ ] **Verify client IPs and per-player rate limits.** The shared MetalLB Service uses `externalTrafficPolicy: Cluster`. Keep shared limits for now. Later, compare requests from two external networks in the controller logs and verify which addresses Slush receives. Only configure `trustedProxyCIDRs` after confirming the proxy overwrites `X-Real-IP` with a verified client address.
 - [ ] **Replace the retired ingress-nginx controller.** Icecream runs community ingress-nginx v1.12.1 in `infra`. Review outstanding security fixes and plan a cluster-wide migration to a maintained controller. Inventory affected hosts and annotations, test TLS issuance, routing and Slush’s NetworkPolicy alongside the existing controller, and prepare a rollback before switching traffic.

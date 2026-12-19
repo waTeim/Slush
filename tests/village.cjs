@@ -35,6 +35,29 @@ function place(p,x,z){Object.assign(p,{x,z,y:elevation(x,z)})}
  assert.equal(frame.people[0].aim,b.i)
 }
 
+// Even with staggered cooldowns all three heads prioritize the house.
+// The server sends the same aim marker but individually scattered shots.
+{
+ const room=emptyField(),g=room.game,[a,b,c,d,e]=g.people;
+ let seed=218907;g.random=()=>((seed=seed*16807%2147483647)/2147483647);
+ for(const p of [a,b,c]){
+  place(p,0,0);p.speed=physics.CRUISE;p.cool=p.i*4/90
+ }
+ place(d,-10,0);place(e,13,0);
+ g.world=[{x:0,z:14,k:0,r:2.74,need:3,down:0,thaw:0,frost:0}];
+ const input=controls.map((ctrl,i)=>({...ctrl,go:i<3}));
+ let frame;
+ for(let i=0;i<3;i++)frame=room.advance(input);
+ assert.deepEqual(frame.people.slice(0,3).map(p=>p.aim),Array(3).fill(g.people.length));
+ assert.equal(frame.balls.length,3);
+ assert.deepEqual(frame.balls.map(s=>s[7]),[0,1,2]);
+ const offsets=frame.balls.map(([x,,z,vx,,vz])=>x+(14-z)*vx/vz);
+ assert.equal(new Set(offsets.map(x=>x.toFixed(1))).size,3);
+ for(let i=0;i<25;i++)frame=room.advance(input);
+ assert(g.world[0].down>0);
+ assert.equal(a.crashesLeft,physics.CRASHES_TO_SPLIT)
+}
+
 // Only live controls drive these two heads. The lower seat owns the body,
 // but the higher seat can steer, charge and spend its own dash shield.
 {
@@ -108,17 +131,34 @@ function place(p,x,z){Object.assign(p,{x,z,y:elevation(x,z)})}
  for(let i=0;i<180;i++)room.advance(controls);
  assert.equal(g.kings,2);assert.equal(g.storm.caster,3)
 }
-{
+// All-bot giants get the same ten seconds. A seat changing hands in
+// either direction preserves the deadline and the village-wide callout.
+for(const change of ['bots','join','leave']){
  const room=emptyField(),g=room.game,[a,b,c]=g.people;
- for(const p of [a,b,c])place(p,0,0);
+ let seed=42;g.random=()=>((seed=seed*16807%2147483647)/2147483647);
+ for(const p of [a,b,c]){
+  place(p,65,-80);Object.assign(p,{tx:65,tz:85,wait:50})
+ }
+ for(const p of g.people.slice(3))place(p,-85+(p.i-3)*15,-60);
  const input=controls.slice();
- input[0]=input[1]=input[2]=null;
- room.advance(input);
- assert.equal(a.kingAt,null);
- input[2]=controls[2];
- room.advance(input);assert(a.kingAt>10);
- a.kingAt=g.time+1/90;
- room.advance(input);assert.equal(g.storm.caster,2)
+ input[0]=input[1]=null;
+ if(change!=='leave')input[2]=null;
+ const first=room.advance(input);
+ assert.equal(first.people[0].kingAt,10.011);
+ let frame=first;
+ for(let i=1;i<225;i++){
+  if(i===110)input[2]=change==='join'?controls[2]:null;
+  frame=room.advance(input)
+ }
+ assert.equal(frame.people[0].kingAt,first.people[0].kingAt);
+ assert.equal(frame.storm,null);
+ frame=room.advance(input);
+ assert.equal(frame.storm.caster,change==='join'?2:0);
+ assert.deepEqual(g.storm.crew,[a,b,c]);
+ assert.deepEqual(g.people.map(p=>p.kingCasts),[1,1,1,0,0,0,0]);
+ for(const kind of ['call','sound']){
+  assert.equal(frame.events.filter(([seat,type,key])=>seat===null&&type===kind&&key==='king').length,1)
+ }
 }
 
 // A nonzero seat may collect the centre lamps, a sleigh drop and a star.

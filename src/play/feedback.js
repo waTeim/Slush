@@ -31,7 +31,7 @@
   modal.querySelector('.context').textContent=context;
   report.hidden=false;thanks.hidden=true;status.textContent='';text.hidden=true;copy.hidden=true;
   report.querySelector('.privacy').textContent=online?
-   'Your feedback goes privately to the game operator. Your answers, game mode and beta version are sent when you submit. Please leave out personal details.':
+   'Your feedback goes privately to the game operator. Your answers, game mode and game version are sent when you submit. Please leave out personal details.':
    'This copy runs offline. Copy your answers and paste them into a message to whoever shared the game.';
   submit.firstElementChild.textContent=online?'Send feedback':'Copy feedback';
   modal.showModal();modal.scrollTop=0
@@ -85,7 +85,7 @@
   share.onclick=async()=>{
    const url=location.origin+'/';
    try{await navigator.clipboard.writeText(url);share.textContent='Copied!'}
-   catch{window.prompt('Copy this beta link',url)}
+   catch{window.prompt('Copy this game link',url)}
    clearTimeout(timer);timer=setTimeout(()=>{share.textContent='Copy link'},1800)
   }
  }

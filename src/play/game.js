@@ -339,12 +339,12 @@ function guide(){
   '<p><strong>Swipe</strong> up anywhere on the snow to cruise. Flick sideways to turn or keep holding for a longer turn. Swipe down to brake, hold down to reverse or tap to coast.</p>'+
   (motion.available?'<p><strong>Tilt</strong> forward to go and sideways to turn. Tilt back to brake or reverse. Tap <strong>Recenter</strong> to reset your grip.</p>':'')+
   '<p><strong>Stick</strong> works at any angle. Drag to steer or pull back to brake.</p>':'';
- return mobile+'<p><strong>Auto-aim</strong> shoots obstacles in your path first, then rivals. Two hits let you smash through safely if you’re big enough. Three hits clear your path at any size.</p>'+
+ return mobile+'<p><strong>Auto-aim</strong> shoots obstacles in your path first, then rivals. Giant heads aim together. More heads mean a wider spread. Two hits let you smash through safely if you’re big enough. Three hits clear your path at any size.</p>'+
  '<p><strong>Bump into rivals to fuse!</strong> Stack up to seven heads, even giant on giant. Everyone steers. Equal opposite turns cancel. Pull in gifts and lamps, smash any building and split after '+CRASHES_TO_SPLIT+' crashes. New heads keep the crash count. Share pickups, keep your score.</p>'+
  '<p><strong>Hold your own arrow steady</strong> for one second to fire a free Wrecking Ball. Yours is the first arrow. The others can steer the opposite way. Dash becomes Giant Leap. Each rival launched earns every head +3.</p>'+
  '<p><strong>Blue gifts</strong> make you skate and throw faster for six seconds. If your rack is full, blue gifts trade one lamp for '+SHIELDS_PER_LAMP+' dash shields. Other gifts trade it for '+ULTRAS_PER_LAMP+' Blizzard shots.</p>'+
  '<p><strong>Turn on Ultra</strong> to spend one shield per dash and one Blizzard per throw. Shields make you invulnerable for the dash. Blizzards tag nearby rivals (+5 each) and start up to three showers. Switch off to save both.</p>'+
- '<p><strong>King of Christmas</strong> · Stay fused with three or more heads for '+KING_CHARGE_TIME+' seconds. The storm starts automatically and costs nothing. A split resets the countdown. Catch the falling presents (+5). Lightning launches rivals (+3) for eight seconds.</p>'+
+ '<p><strong>King of Christmas</strong> · Any giant with three or more heads for '+KING_CHARGE_TIME+' seconds summons a free storm. Even bots can do it! A split resets the countdown. Catch the falling presents (+5). Lightning launches rivals (+3) for eight seconds.</p>'+
  rows.map(a=>lineHTML(...a)).join('')+
  '<p>Collect stars (+15), lamps (+2) and street gifts (+5). Hits (+1) grow rivals. Three hits on scenery trigger a shower (+3), with +3 per fragment hit. Mint arrows launch you.</p>'
 }
@@ -401,7 +401,7 @@ function finish(){
  sound('over');const board=order(),me=g.people[0];
  const title=me.points<board[0].points?teams[board[0].i][0]+' wins!':board[1].points===me.points?'Draw!':'You win!';
  trackBest=Math.max(trackBest,me.points);
- const king=g.kings?'<p><strong>King of Christmas ×'+g.kings+'</strong> · Royal gifts +'+me.kingGifts*5+' · Lightning +'+me.kingHits*3+'</p>':'';
+ const king=g.kings?'<p><strong>King of Christmas</strong> · Storms you cast '+me.kingCasts+' of '+g.kings+' · Royal gifts +'+me.kingGifts*5+' · Lightning +'+me.kingHits*3+'</p>':'';
  const scores=board.map(p=>lineHTML(teams[p.i][0],p.points+' pts',p.i?'':'me')).join('');
  panel('end','Time up',title,scores+king+'<p><strong>'+g.found+'/5 stars</strong> · '+g.gifts+' street gifts · '+me.lampsTaken+' lamps · '+me.ultrasFired+' Blizzards fired · '+me.shieldsUsed+' shielded dashes · '+me.ultras+' shots and '+me.shields+' shields saved · '+me.jumps+' jumps · '+me.merges+' merges · '+me.maxHeads+' peak heads · '+me.breaks+' objects smashed · '+g.snowfalls+' snow showers · '+g.tags+' snowball hits · '+g.spray+' fragment hits</p><p><strong>Giant Leap +'+(me.leapHits*3)+'</strong> · <strong>Wrecking Ball +'+(me.ballHits*3)+'</strong> from rival launches</p><p>Peak level '+g.peak+' · Session best '+trackBest+' pts</p>','Play again')
 }

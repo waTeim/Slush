@@ -92,6 +92,7 @@ function checkCrew(p,n){
 // only the original three, and reports two launches as a single +6.
 {
  const g=round(6),[p,q,r,newcomer,u,v]=g.people;
+ g.random=()=>0; // Centre the Wrecking Ball on the intended impact point.
  place(newcomer,-20);place(u,0,13);place(v,7,13);
  step(g,dt,idle);checkCrew(p,3);
  p.cool=0;p.ballCharge=1;g.time=3;
