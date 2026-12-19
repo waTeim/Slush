@@ -30,7 +30,7 @@ spec:
       # imagePullSecrets: [{name: registry}]
       containers:
         - name: slush
-          image: slush:6.0-beta.3
+          image: slush:7.0.0-beta.1
           imagePullPolicy: IfNotPresent
           args: ["-listen=:5154", "-assets=/app/src", "-data=/data"]
           ports:

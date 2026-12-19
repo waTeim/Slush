@@ -3,12 +3,12 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parent.parent
-destination = root / "dist" / "SLUSH-V6-Kubernetes.zip"
+destination = root / "dist" / "SLUSH-V7-Kubernetes.zip"
 destination.parent.mkdir(exist_ok=True)
 names = [
     "index.html", "scripts/build.mjs", "scripts/playtest.mjs", ".gitattributes",
     "test/game.test.mjs", "test/headless.mjs",
-    "README.md", "Makefile", "Dockerfile", "go.mod", "local.mk.example",
+    "README.md", "Makefile", "Dockerfile", "go.mod", "go.sum", "server/village.cjs", "local.mk.example",
     ".gitignore", ".dockerignore", "src/index.html", "src/favicon.svg",
     "server/inbox.css", "server/inbox.html",
     "values.yaml.example", "chart/.helmignore", "chart/Chart.yaml",

@@ -34,7 +34,7 @@ spec:
       http:
         paths:
           {{- /* Keep the probes and all other paths outside the public route. */}}
-          {{- range $path := list "/" "/play" "/api/feedback" }}
+          {{- range $path := list "/" "/play" "/api/feedback" "/api/village" }}
           - path: {{ $path | quote }}
             pathType: {{ ternary "Prefix" "Exact" (eq $path "/play") }}
             backend:

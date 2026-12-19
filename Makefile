@@ -11,7 +11,7 @@ else ifneq ($(strip $(IMAGE)$(REGISTRY)$(TAG)),)
 HELM_SOURCE = --set-string "image.reference=$(IMAGE)"
 endif
 
-TAG           ?= 6.0-beta.3
+TAG           ?= 7.0.0-beta.1
 REGISTRY      ?=
 IMAGE         ?= $(if $(REGISTRY),$(REGISTRY)/)slush:$(TAG)
 # Strip the tag from the last path component only, preserving registry ports.
@@ -58,7 +58,7 @@ LDFLAGS = -s -w -X main.version=$(TAG)
 .PHONY: help dev test test-egress offline binary linux build image push lint render deploy status inbox play logs package
 help:
 	@printf '%s\n' 'make dev       Local game and private inbox. Refresh after changing src/' \
-	 'make test      Test the server and V6 gameplay' \
+	 'make test      Test the server and V7 gameplay' \
 	 'make test-egress  Check live outbound isolation with two temporary pods' \
 	 'make binary    Native executable in bin/' \
 	 'make linux     Static Linux AMD64 executable in bin/' \

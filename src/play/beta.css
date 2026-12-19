@@ -1,7 +1,7 @@
-/* Beta menus only. The playing surface and controls are unchanged. */
+/* Hosted menus and feedback controls. */
 :root{--village:url(market.png)}
 .iconDefs{display:none}
-#game:not([data-mode=help]):not([data-mode=paused]) .betaIntro{display:none}
+#game:not([data-mode=help]) .betaIntro{display:none}
 .betaLinks{display:flex;gap:clamp(14px,1.65vw,28px);align-items:center;flex-wrap:wrap}
 .betaLinks button,#panelFeedback{font:800 1rem/1.4 Arial,sans-serif;padding:6px 0;margin-top:16px;text-decoration:underline;text-underline-offset:4px;text-shadow:0 2px 5px #000}
 .feedbackLink{color:var(--aqua)}
@@ -40,3 +40,19 @@
 @media(max-aspect-ratio:6/5){.betaLinks{justify-content:center}}
 @media(max-width:660px),(max-height:630px){#landing .betaLinks button{font-size:.88rem;margin-top:11px}.betaLinks{gap:10px 16px}}
 @media(max-width:365px){#landing .betaLinks{gap:7px}#landing .betaLinks button{font-size:.8rem}}
+
+/* Keep the public village first and both local options within thumb reach. */
+#join svg{width:1.42em;height:1.1em}
+#landing .row{gap:clamp(9px,1.1vw,16px)}
+#landing .minor{padding-inline:clamp(12px,1.6vw,30px)}
+#game[data-mode=joining] #home,#game[data-mode=results] #home{margin:0 auto;max-width:260px}
+@media(max-width:640px){
+ #landing .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:360px;margin:auto;gap:12px}
+ #landing #join{grid-column:1/-1}
+ #landing .row .minor{font-size:1rem;min-height:40px;padding-inline:6px}
+}
+@media(max-height:480px){
+ #landing .row{display:flex;max-width:none;gap:10px}
+ #landing .row button{font-size:clamp(.75rem,2.5vw,.94rem);padding-inline:10px}
+ #landing #join svg{display:none}
+}

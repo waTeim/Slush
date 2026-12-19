@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-var version = "6.0-beta.3"
+var version = "7.0.0-beta.1"
 
 func main() {
 	publicAddr := flag.String("listen", "127.0.0.1:5154", "game listener")
@@ -96,6 +96,7 @@ func gameHandler(assets string, box *store, proxies ...netip.Prefix) http.Handle
 		fmt.Fprintln(w, "ready")
 	})
 	mux.HandleFunc("POST /api/feedback", box.submit)
+	mux.Handle("GET /api/village", &village{physics: filepath.Join(assets, "play", "physics.js")})
 	// Only serve these paths. The feedback directory and inbox never enter the public mux.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, r, filepath.Join(assets, "index.html"))
@@ -107,7 +108,7 @@ func gameHandler(assets string, box *store, proxies ...netip.Prefix) http.Handle
 	mux.HandleFunc("GET /play/favicon.svg", icon)
 	// Extra files in the working directory must never become public by accident.
 	for _, name := range []string{
-		"physics.js", "render.js", "valley.js", "announcer.js", "voice.js", "tilt.js", "swipe.js", "game.js", "beta.js",
+		"physics.js", "render.js", "valley.js", "announcer.js", "voice.js", "tilt.js", "swipe.js", "game.js", "village.js", "beta.js",
 		"game.css", "beta.css", "cover.png", "market.png", "village.png",
 	} {
 		mux.HandleFunc("GET /play/"+name, func(w http.ResponseWriter, r *http.Request) {

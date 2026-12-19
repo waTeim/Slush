@@ -38,7 +38,7 @@ func sendFrom(h http.Handler, peer, body string, headers ...string) *httptest.Re
 	req.RemoteAddr = peer
 	req.Header.Set("Origin", "https://game.test") // TLS terminates at the ingress
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Playtest", "v6")
+	req.Header.Set("X-Playtest", "v7")
 	for i := 0; i < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}

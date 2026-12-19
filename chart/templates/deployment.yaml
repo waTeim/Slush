@@ -6,7 +6,7 @@ metadata:
   labels:
     {{- include "slush.labels" . | nindent 4 }}
 spec:
-  # The server keeps its feedback index in memory and requires a single writer.
+  # One in-memory village and one feedback writer per release.
   replicas: 1
   strategy:
     type: Recreate

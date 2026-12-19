@@ -1,5 +1,6 @@
 'use strict';
 
+let villageLink=null; // Only the hosted page loads the multiplayer client.
 let state='title',g=newRound(),last=0,acc=0,muted=false,ac=null,master=null,keys={},dashQueued=false;
 let showPerf=false,fps=0,frames=0,counted=0,trackBest=0,drive=false;
 const fieldTouches=new Map();
@@ -227,6 +228,7 @@ if(pointer.touch){
 }
 function enterPlay(free){
  if(free===null){audioOn();mode('play')}
+ else if(free==='village')joinVillage();
  else begin(free)
 }
 function preparePlay(free=null){
@@ -284,18 +286,20 @@ function resetKeys(){
  pointer.active=false;dashQueued=false;fieldTouches.clear();pinch=null;
 }
 function mode(v){
+ if(v==='title')villageLink?.leave();
  stopCall();stopThunder();
  if(pointer.touch){
-  if(v!=='play')motion.stop();
+  if(v!=='play'&&v!=='joining'&&v!=='results')motion.stop();
   if(v==='title')$('start').parentElement.before(steering);
   if(v==='paused'||v==='help')$('dialogTitle').after(steering);
   steering.hidden=v!=='help'&&v!=='paused'&&v!=='title'
  }
  state=v;game.dataset.mode=v;resetKeys();last=0;acc=0;
+ if(villageLink&&v!=='play')villageLink.idle();
  $('veil').hidden=v==='play'||v==='title';
  if(v==='title')$('start').focus({preventScroll:true});
  if(v==='play')document.activeElement.blur();
- if(!($('veil').hidden))$('continue').focus({preventScroll:true});
+ if(!($('veil').hidden))$($('continue').hidden?'home':'continue').focus({preventScroll:true});
 }
 function lineHTML(a,b,c=''){return '<div class="line '+c+'"><span>'+a+'</span><b>'+b+'</b></div>'}
 
@@ -322,7 +326,8 @@ function panel(type,over,title,html,label){
  $('voiceStatus').hidden=true;
  $('above').textContent=over;$('dialogTitle').textContent=title;$('description').innerHTML=html;
  $('continue').firstElementChild.textContent=label;
- $('home').firstElementChild.textContent=type==='help'?'Back':'Title screen';
+ $('home').firstElementChild.textContent=villageLink?'Leave village':type==='help'?'Back':'Title screen';
+ $('continue').hidden=type==='results'||type==='joining';
  document.querySelector('.dialog').classList.toggle('mapPanel',type==='map');
  mode(type);$('veil').scrollTop=0;$('dialogBody').scrollTop=0;document.querySelector('.dialog').scrollTop=0;
 }
@@ -340,23 +345,27 @@ $('roam').onclick=()=>preparePlay(true);
 $('help').onclick=()=>panel('help','Village run','How to play',guide(),'Play 2:30');
 $('home').onclick=()=>mode('title');
 function pause(){
+ if(state==='joining'||state==='disconnected'||state==='results'){mode('title');return}
+ if(state==='play'&&villageLink){villageLink.menu();return}
  if(state==='play')panel('paused',g.free?'Free roam':'Village run','Paused',guide(),'Resume');
  else if(state==='paused'||state==='map')preparePlay();
  else if(state==='setup'){
-  if(pendingPlay===null)panel('paused',g.free?'Free roam':'Village run','Paused',guide(),'Resume');
+  if(pendingPlay===null&&villageLink)villageLink.menu();
+  else if(pendingPlay===null)panel('paused',g.free?'Free roam':'Village run','Paused',guide(),'Resume');
   else mode('title')
  }
 }
 function showMap(){
  if(state==='map'){preparePlay();return}
  if(state!=='play')return;
- panel('map',g.found+' of 5 stars collected','Starfall Village',
+ panel('map',(villageLink?'Live · ':'')+g.found+' of 5 stars collected','Starfall Village',
   '<canvas id="overview" width="1080" height="900"></canvas><p>White marks you. Follow the ring to your next lamp or gift. Yellow dots are lamps, blue boxes boost speed and other boxes are regular gifts. Mint arrows are jumps.</p>','Resume');
  drawMap(g,$('overview'),true);
 }
 $('openMap').onclick=showMap;
 $('break').onclick=pause;
 $('continue').onclick=()=>{
+ if(state==='disconnected'){preparePlay('village');return}
  if(state==='setup'){useFallback();return}
  preparePlay(state==='paused'||state==='map'?null:false)
 };
@@ -371,7 +380,7 @@ function finish(){
 }
 const moveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowRight','ArrowLeft','ArrowUp','ArrowDown'];
 function control(){
- const p=g.people[0];
+ const p=localBody(g);
  let turn=Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))+joystick.x;
  let brake=!!(keys.KeyS||keys.ArrowDown||joystick.z<-.55);
  let go=!!(keys.KeyW||keys.ArrowUp||joystick.z>.1||abs(turn)>.06);
@@ -405,7 +414,7 @@ addEventListener('keydown',e=>{
  }
  if(state!=='play')return;
  if(['Space','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(c))e.preventDefault();
- if(c==='Space'&&!e.repeat)toggleReserve(g);
+ if(c==='Space'&&!e.repeat)useReserve();
  if(c==='KeyK'&&!e.repeat)useCrown();
  if(c==='Equal'||c==='NumpadAdd')changeZoom(1.09);
  if(c==='Minus'||c==='NumpadSubtract')changeZoom(.92);
@@ -503,8 +512,13 @@ arena.onpointerup=arena.onpointercancel=arena.onlostpointercapture=e=>{
  pointer.active=drive=false
 };
 $('dash').onpointerdown=e=>{e.preventDefault();dashQueued=true};
-$('reserve').onclick=()=>{if(state==='play')toggleReserve(g)};
+function useReserve(){
+ if(state!=='play')return;
+ if(villageLink)villageLink.action('ultra');else toggleReserve(g)
+}
+$('reserve').onclick=useReserve;
 function useCrown(){
+ if(state==='play'&&villageLink){villageLink.action('king');return}
  if(state==='play'&&castKing(g)){
   $('announce').textContent='King of Christmas! Eight seconds of snow, gifts and lightning.';
   announceMove(g.call)
@@ -521,7 +535,7 @@ stick.onpointerup=stick.onpointercancel=e=>{if(e.pointerId===joystick.id){joysti
 function setText(id,value){const el=$(id);if(el.textContent!==String(value))el.textContent=value}
 function crownHud(p){
  const button=$('crown'),s=g.storm;
- button.hidden=!s&&!(p.crew?.length>=3)&&!(p.ultras&&p.shields);
+ button.hidden=!s&&members(p).length<3&&!(p.ultras&&p.shields);
  const need=button.hidden||s?'':kingNeeds(p),ready=!button.hidden&&!s&&!need;
  if(ready&&button.disabled){
   g.sound('crown');
@@ -536,7 +550,7 @@ function crownHud(p){
  if(s)$('kingTime').style.transform='scaleX('+remaining/KING_TIME+')'
 }
 function hud(){
- const rem=Math.max(0,Math.ceil(DURATION-g.time)),p=g.people[0],ranking=order();
+ const rem=Math.max(0,Math.ceil(DURATION-g.time)),p=localDriver(g),body=localBody(g),ranking=order();
  if(activeSteering==='Swipe'){
   const moving=swipe.throttle==='cruise',braking=swipe.throttle==='brake';
   setText('swipeAction',moving?'Cruising':braking?(p.reversing?'Reverse':'Braking'):'↑ Swipe');
@@ -546,24 +560,24 @@ function hud(){
  $('timer').classList.toggle('urgent',!g.free&&rem<11);
  $('timer').classList.toggle('free',g.free);
  setText('points',p.points);setText('status',['1ST','2ND','3RD','4TH','5TH','6TH','7TH'][ranking.filter(q=>q.points>p.points).length]);
- const rival=ranking.find(q=>q.i);
- setText('leader',rival.points===0?'':teams[rival.i][0].toUpperCase()+'  '+rival.points+' PTS');
- $('leader').hidden=!!p.crew;
+ const rival=ranking.find(q=>q!==p);
+ setText('leader',rival.points===0?'':driverName(g,rival).toUpperCase()+'  '+rival.points+' PTS');
+ $('leader').hidden=!!body.crew;
  crownHud(p);
- $('crew').hidden=!p.crew;
- if(p.crew){
-  const n=p.crew.length;
-  setText('crewName',n===2?'YOU + '+teams[p.crew[1].i][0].toUpperCase():n+' HEADS');
-  setText('splitCount',p.crashesLeft===1?'1 CRASH LEFT':p.crashesLeft+' CRASHES LEFT');
+ $('crew').hidden=!body.crew;
+ if(body.crew){
+  const crew=p.host?[p,...body.crew.filter(q=>q!==p)]:body.crew,n=crew.length;
+  setText('crewName',n===2?'YOU + '+driverName(g,crew[1]).toUpperCase():n+' HEADS');
+  setText('splitCount',body.crashesLeft===1?'1 CRASH LEFT':body.crashesLeft+' CRASHES LEFT');
   const votes=$('votes');
   if(votes.childElementCount!==n){
-   votes.replaceChildren(...p.crew.map(()=>document.createElement('b')))
+   votes.replaceChildren(...body.crew.map(()=>document.createElement('b')))
   }
-  p.crew.forEach((driver,i)=>{
+  crew.forEach((driver,i)=>{
    const tile=votes.children[i],arrow=driver.direction||'·';
    if(tile.textContent!==arrow)tile.textContent=arrow;
    tile.style.setProperty('--head',teams[driver.i][3]);
-   tile.setAttribute('aria-label',teams[driver.i][0]+' '+arrow)
+   tile.setAttribute('aria-label',driverName(g,driver)+' '+arrow)
   });
   $('crew').classList.toggle('charging',p.ballCharge>0);
   $('ballFill').style.transform='scaleX('+p.ballCharge+')';
@@ -583,13 +597,13 @@ function hud(){
   $(id).hidden=!award||g.time-award.time>1.6;
   if(!$(id).hidden)setText(id,(kind==='king'?'LIGHTNING':kind==='leap'?'LEAP':'WRECKING BALL')+'  +'+award.hits*3)
  }
- setText('place',district(p).name);
+ setText('place',g.online?driverName(g,p)+' · '+g.people.filter(human).length+'/7 online':district(p).name);
  const mass=clamp(p.mass/4)*100;
  setText('level','LEVEL '+level(p));setText('pct',level(p)===5?'MAX':Math.floor(mass)+'%');
  $('fill').style.width=mass+'%';$('fill').style.background=level(p)===5?'#ffdb31':'';
  const height=clearance(p);
  const altitude=elevation(p.x,p.z);
- const surface=p.reversing?(p.ice?'REV · ICE':'REVERSE'):p.ice?'ICE':p.boost||overdrive(p)?'BOOST':altitude>.75?'↑ '+Math.round(altitude)+' m':'SNOW';
+ const surface=p.reversing?(p.ice?'REV · ICE':'REVERSE'):p.ice?'ICE':p.boost||overdrive(body)?'BOOST':altitude>.75?'↑ '+Math.round(altitude)+' m':'SNOW';
  setText('surface',(height>.42?'AIR '+height.toFixed(1)+' m':surface)+'  ·  '+p.speed.toFixed(1)+' m/s');
  $('surface').classList.toggle('slip',p.ice||height>.42||p.reversing);
  const capacity=lampCapacity(p),full=p.lamps===capacity;
@@ -601,12 +615,12 @@ function hud(){
  $('shields').classList.toggle('stocked',p.shields>0);
  const shieldReady=p.armed&&p.shields>0;
  $('dash').classList.toggle('protected',shieldReady||p.shielded);
- $('meterDash').classList.toggle('leap',!!p.crew);
- const action=p.crew?'Leap':'Dash';
+ $('meterDash').classList.toggle('leap',!!body.crew);
+ const action=body.crew?'Leap':'Dash';
  if($('dash').ariaLabel!==action){
   $('dash').ariaLabel=action;$('dash').title=action+' (Shift)'
  }
- setText('dashKey',p.crew?'LEAP':shieldReady||p.shielded?'SHIELD':'DASH');
+ setText('dashKey',body.crew?'LEAP':shieldReady||p.shielded?'SHIELD':'DASH');
  const reserve=$('reserve');
  reserve.classList.toggle('loaded',hasReserve(p));
  reserve.classList.toggle('tripleDigits',p.ultras>=100||p.shields>=100);
@@ -634,7 +648,7 @@ function hud(){
  else if(!run&&g.time<26)hint=pointer.touch?'Tap the map to find lamps and gifts':'Tab shows stars, lamps and gifts';
  const notice=g.time<noticeUntil;
  setText('news',!showCall?(notice?steeringNotice:g.time<g.until?g.toast:''):'');
- setText('hint',notice||showCall||p.crew||g.time<g.until?'':hint);setText('fps',showPerf?Math.round(fps)+' FPS':'')
+ setText('hint',notice||showCall||body.crew||g.time<g.until?'':hint);setText('fps',showPerf?Math.round(fps)+' FPS':'')
 }
 function animate(now){
  const dt=last?Math.min(.10,(now-last)/1000):0;last=now;
@@ -645,14 +659,17 @@ function animate(now){
  if(state==='title'||state==='play'){clock+=dt;flakes(clock,state==='title')}
  if(state==='play'){
   frames++;counted+=dt;if(counted>.5){fps=frames/counted;frames=0;counted=0}
+  if(villageLink)villageLink.frame(dt);
   camera(g);
-  if(dashQueued){const input=control();dash(g,input.x,input.z);dashQueued=false}
-  acc+=dt;
-  while(acc>=1/90&&(g.free||g.time<DURATION)){
-   step(g,1/90,control());acc-=1/90
+  if(!villageLink){
+   if(dashQueued){const input=control();dash(g,input.x,input.z);dashQueued=false}
+   acc+=dt;
+   while(acc>=1/90&&(g.free||g.time<DURATION)){
+    step(g,1/90,control());acc-=1/90
+   }
   }
   announceMove(g.call);advanceFx(dt,g);drawScene(g,pointer);hud();
-  if(!g.free&&g.time>=DURATION)finish()
+  if(!villageLink&&!g.free&&g.time>=DURATION)finish()
  }
  requestAnimationFrame(animate)
 }

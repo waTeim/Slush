@@ -1,36 +1,51 @@
-# SLUSH.EXE · Alpine Drift · V6 Beta 3
+# SLUSH.EXE · Alpine Drift · V7.0 Beta 1
 
-Play a 150-second round against six computer rivals or choose Free roam. The browser runs the simulation and mixes the bundled Japanese voice clips with synthesized sound effects. A single Go process serves the game, accepts feedback and shows the inbox on a separate loopback listener. All game assets are included. The self-hosted instance has its own feedback history and runs independently of the original beta.
+Choose **Join village** for the shared game, **Solo 2:30** to play against six bots, or **Free roam** to explore. Solo and Free roam run entirely in the browser.
 
-**New in Beta 3**
+## New in V7.0 · Public village
+
+Open the same hosted game on two devices and choose **Join village** on each. No account, room code or host player is needed.
+
+- Up to seven people play together. Each arrival takes over a bot's name, position, points and inventory. Ultra starts switched off. The village is full when all seven seats have players.
+- The name under the clock is yours. Other live players have names above them and turquoise rings on the map. Open the village menu to see live standings with **You**, **Live** and **Bot** labels.
+- Every human in a giant can steer, charge a Wrecking Ball, spend their own Ultra reserve or cast King of Christmas. The giant shares one dash cooldown. The first successful dash spends the activating driver's shield if Ultra is on.
+- Rounds last 2:30. The standings stay up for eight seconds before an automatic rematch. The map and menu leave the clock running. **Leave village** hands your snowman back to a bot. After a disconnect, **Try again** takes the next available seat.
+- One server runs one village in memory. The first connection starts the simulation. The last departure or a server restart clears it. Use one replica. Anyone who can reach the site can join and a visitor with multiple tabs can fill multiple seats.
+
+The Go server accepts same-host WebSocket connections on `/api/village`. Browsers send steering and button presses, including a periodic refresh. A Node.js worker runs the shared `physics.js` at 90 steps per second and sends a world update every four steps. It uses local pipes with no additional listener or database. The game server sends each browser its seat and the same shared world. The camera, zoom, sound and tilt calibration stay local.
+
+**New in V6 Beta 3**
 
 On phones, **Auto** chooses Swipe for an upright or downward-facing screen and Tilt for a flatter grip. You can also pick Swipe, Tilt or Stick before play or in Pause.
 
-**New in Beta 2**
+**New in V6 Beta 2**
 
 All seven skaters aim and fire automatically. Fill your lamp rack and collect a gift to trade one lamp for Blizzard shots or dash shields. **Space** or a tap on **Ultra** controls both reserves.
 
 ## Offline game
 
-Open the root `index.html` directly, or run `make offline` with Node.js 20 or newer to generate `dist/Slush-EXE.html`. The offline and hosted pages share the game scripts, styles and artwork in `src/play/`. Only the hosted page in `src/index.html` loads the feedback controls. Edit the sources and regenerate the standalone file when needed.
+Open the root `index.html` directly, or run `make offline` with Node.js 20 or newer to generate `dist/Slush-EXE.html`. The offline and hosted pages share the game scripts, styles and artwork in `src/play/`. Only the hosted page in `src/index.html` loads multiplayer and feedback controls. Edit the sources and regenerate the standalone file when needed.
 
 ## Start editing
 
-Run these commands from this folder. Local development needs Go 1.22 or newer and GNU Make. Tests also use Node.js 20 or newer. There are no npm or Go packages to install.
+Run these commands from this folder. Local development and tests need GNU Make, Go 1.26 or newer and Node.js 20 or newer on the path. Go downloads the pinned WebSocket dependency. No npm install is needed.
 
 ```sh
 make test
 make dev
 ```
 
-Open [the game](http://127.0.0.1:5154/) and [the inbox](http://127.0.0.1:9090/inbox). Hold W through the first jump. Aiming and throwing are automatic. Press Esc and choose **Give feedback** to test delivery. Local submissions go in `data/`.
+Open [the game](http://127.0.0.1:5154/) and [the inbox](http://127.0.0.1:9090/inbox). To check multiplayer, join from two tabs and confirm both see **2/7 online**. Leave from one tab and check that its character becomes a bot in the other tab. To try solo play, hold W through the first jump. Aiming and throwing are automatic. Press Esc and choose **Give feedback** to test delivery. Local submissions go in `data/`.
 
-Refresh the page after an edit under `src/`. Restart `make dev` after changing Go code or an inbox template. For a second checkout, run `make dev GAME_PORT=5155 INBOX_PORT=9091 DATA=data/second` in that checkout. Each can run a different branch without sharing ports or feedback.
+Refresh the page after an edit under `src/`. Leave the village in all tabs before checking physics edits. Restart `make dev` after changing Go code, the embedded worker or an inbox template. For a second checkout, run `make dev GAME_PORT=5155 INBOX_PORT=9091 DATA=data/second` in that checkout. Each can run a different branch without sharing ports or feedback.
 
 | File | What to change |
 | --- | --- |
 | `src/index.html` | Start screen, HUD, pause menu and feedback form |
 | `src/play/physics.js` | Steering, terrain, camera tracking, rivals, jump physics and scoring. Start with `CRUISE`, `BASE_DELAY` and `TURBO_DELAY` |
+| `server/village.go` | WebSocket admission, seats, input validation and worker lifetime |
+| `server/village.cjs` | Shared simulation, world updates and rematches |
+| `src/play/village.js` | Join, leave, live roster, network controls and rendering between updates |
 | `src/play/game.js` | Controls, audio, HUD updates and game loop |
 | `src/play/tilt.js` | Motion permission, grip detection, calibration and tilt filtering |
 | `src/play/swipe.js` | Swipe gestures, cruising, braking and reverse |
@@ -50,7 +65,7 @@ If you want a second Git worktree, run `git worktree add -b experiment ../slush-
 
 Bump into a skater to fuse. Giants can absorb more skaters or collide with another giant, all the way up to **seven heads**. Each head after the second adds about 1.46 m to the body's diameter, even at maximum snow. A fully grown seven-headed giant is just over twice as wide as a fully grown pair. Bigger crews turn more slowly. A shielded dash lets you pass through without merging.
 
-- **Steer together.** The first arrow is yours. The giant averages the active steering inputs. Equal opposite turns cancel. Let go to let the others drive. You control braking, reverse and Dash.
+- **Steer together.** The first arrow is yours. The giant averages the active steering inputs. Equal opposite turns cancel. Let go to let the others drive. Any human head can brake, reverse or dash.
 - **Wrecking Ball** charges when you hold your own arrow steady for one second, even if all six other heads steer against you. Releasing or changing direction restarts an unfinished charge. A full charge waits for the next target. It saves your Blizzard ammo and can trigger a snow shower in one hit.
 - **Giant Leap** replaces Dash. Press Shift, right-click or tap the lightning button. The leap recharges in 2.75 seconds. Ultra still spends one shield for the initial dash.
 - The landing and Wrecking Ball each produce a 12 m shockwave. Each rival body launched earns **+3 per head**. The ball credits its original crew even if the giant changes shape in flight. Cyan Leap and orange Wrecking Ball banners show these points separately. The results screen totals both moves.
@@ -89,7 +104,7 @@ Choose a control on the title screen or in **Pause**. **Swipe** and **Stick** wo
 
 **Camera distance** works with every steering mode. Pinch two fingers together on the playfield to pull the camera back, or spread them apart to bring it closer. Lift both fingers to finish. The setting lasts across rounds until you reload. The camera still makes room for giant crews and jumps.
 
-- **Auto** is the default on supported touchscreens. Hold your phone comfortably and tap **Play** or **Free roam**. Allow motion access if prompted. The clock waits for calibration. Starting at 65° from flat, screen facing up, Auto picks Swipe. This includes holding the phone upright or above you in bed. A flatter grip selects Tilt. Auto checks again on Resume or when Tilt recalibrates. Steering and braking never change modes on their own.
+- **Auto** is the default on supported touchscreens. Hold your phone comfortably and tap **Play** or **Free roam**. Allow motion access if prompted. Calibration happens before joining. The solo clock waits for calibration. Starting at 65° from flat, screen facing up, Auto picks Swipe. This includes holding the phone upright or above you in bed. A flatter grip selects Tilt. Auto checks again on Resume or when Tilt recalibrates. Steering and braking never change modes on their own.
 - **Swipe** anywhere on the playfield with either thumb. Flick up once to cruise. Swipe left or right for a short turn, or hold the drag to keep turning. Tap the playfield to coast. Swipe down to brake to a stop or hold down to reverse. The lower-left indicator shows the current action. You can still tap Dash, Ultra or the crown with your other thumb.
 - **Tilt** learns your grip in portrait or landscape. Tip the top edge down to accelerate or dip either side to turn. Return to neutral to coast or tilt back to brake and hold to reverse. Tap **Recenter** to set a new neutral grip. Slush also centers on rotation and Resume.
 - **Stick** lets you drag to steer and pull back to brake or reverse. Slush switches to Stick if permission is denied or motion readings fail.
@@ -115,18 +130,18 @@ The benchmark runs the game loop at a simulated 60 fps and 1280 × 720 with pain
 
 ## Build the container locally
 
-From the repository root, run `make image` or `make build`. Docker Buildx builds once and loads both the configured tag and `latest` locally. The defaults are `slush:6.0-beta.3` and `slush:latest` for Linux AMD64. The Docker build needs access to the Go base image. It runs independently of your Kubernetes cluster and local Go installation. For a native Apple Silicon build, use `make build PLATFORM=linux/arm64`. The separate `make push` target builds once and publishes both tags to the same repository.
+From the repository root, run `make image` or `make build`. Docker Buildx builds once and loads both the configured tag and `latest` locally. The defaults are `slush:7.0.0-beta.1` and `slush:latest` for Linux AMD64. The Docker build needs access to the Go and Node.js base images and the pinned Go module. It runs independently of your Kubernetes cluster and local Go installation. For a native Apple Silicon build, use `make build PLATFORM=linux/arm64`. The separate `make push` target builds once and publishes both tags to the same repository.
 
 ```sh
 make build
-docker run --rm -p 127.0.0.1:5154:5154 -v slush-feedback:/data slush:6.0-beta.3
+docker run --rm -p 127.0.0.1:5154:5154 -v slush-feedback:/data slush:7.0.0-beta.1
 ```
 
 Open [the game](http://127.0.0.1:5154/). Check [readiness](http://127.0.0.1:5154/readyz) to confirm that the process can write to the feedback volume. The inbox stays on the container's loopback interface.
 
 ## Build and deploy
 
-The Dockerfile uses a native Go build stage to cross-compile for `PLATFORM`, which defaults to `linux/amd64`. The runtime image contains the static binary and browser files. The process runs as UID and GID 10001.
+The Dockerfile uses a native Go build stage to cross-compile for `PLATFORM`, which defaults to `linux/amd64`. The runtime image contains the static Go binary, Node.js 22 and the browser files. The process runs as UID and GID 10001.
 
 1. Copy `local.mk.example` to `local.mk`. Set `REGISTRY` to the registry and optional repository prefix, without a scheme or trailing slash. Set `TAG` to a unique version on each deployment. The image name defaults to `REGISTRY/slush:TAG`.
 2. Set `CONTEXT` and `NAMESPACE` to an existing context and namespace, or leave them unset to use the current defaults. For local Helm settings, copy `values.yaml.example` to `values.yaml` and set `HELM_VALUES = values.yaml` in `local.mk`. With that file selected, set the deployment image in YAML. Docker build settings stay independent. Helm derives resource names from the release and chart unless you supply name overrides.
@@ -149,9 +164,9 @@ For an initial test without public DNS, run `make play` and open [the forwarded 
 - Review the [public access checklist](chart/README.md#before-opening-internet-access) before enabling ingress. Start with port forwarding. The hosted game has no sign-in.
 - The server allows a burst of 80 requests per source and replenishes 20 per second. PNG downloads also use a budget of 18, replenished at one per second. Feedback attempts have a separate burst of eight, replenished at one every 30 seconds. A source is an IPv4 address or IPv6 /64. Without trusted proxy settings, users behind a proxy share a budget. These short-lived counters stay in memory. Slush does not write addresses into feedback files.
 - At most 64 ordinary requests and eight submissions run concurrently, excluding Kubernetes probes. Excess requests receive HTTP 429 or 503. The feedback form offers to copy the note if delivery fails. Saving new notes pauses at 10,000 entries and preserves the existing inbox.
-- Port 5154 serves the game, `POST /api/feedback`, `/healthz` and `/readyz`. The browser sends a random submission ID, mode, vote, topic and note only when the player submits. The server adds a build tag and timestamp. Retries reuse the same ID. The whole instance accepts up to 60 new responses per minute and 500 per hour.
+- Port 5154 serves the game, the `/api/village` WebSocket, `POST /api/feedback`, `/healthz` and `/readyz`. The browser sends a random submission ID, mode, vote, topic and note only when the player submits. The server adds a build tag and timestamp. Retries reuse the same ID. The whole instance accepts up to 60 new responses per minute and 500 per hour.
 - The inbox listens on `127.0.0.1:9090` inside the pod. It relies on local access and Kubernetes permissions to port-forward. Anyone who can forward into the pod or read the volume can read responses. Keep the inbox out of the Service and Ingress.
-- One replica writes one JSON file per response to `/data` on the 1 GiB `slush-feedback` claim. Back up this claim before deleting it. The deployment uses `Recreate` to avoid simultaneous writers, so updates briefly interrupt service. To scale out, first move the inbox to a shared transactional store.
+- One replica writes one JSON file per response to `/data` on the 1 GiB `slush-feedback` claim. Back up this claim before deleting it. The deployment uses `Recreate` to avoid simultaneous writers, so updates briefly interrupt service. Scaling out would require shared game coordination and transactional feedback storage.
 - The volume must permit writes by UID or group 10001. If an NFS volume rejects writes, check the provisioned directory's ownership and permissions. Check `make logs` and `make status` for startup problems. Readiness tests storage access.
 - `make image` loads a single-platform image into Docker locally. `make binary` builds for the current machine and `make linux` produces a static AMD64 executable. `make package` uses Python 3 to bundle editable source into `dist/`. Local settings, submissions, Git state and compiled binaries stay outside the ZIP.
 

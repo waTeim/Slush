@@ -37,10 +37,17 @@ settings for rendering and deploying.
 | `INGRESS_ENABLED`, `GAME_HOST` | Set to `true` and a DNS name to enable HTTPS. |
 | `INGRESS_CLASS`, `CLUSTER_ISSUER`, `TLS_SECRET` | Default to `nginx`, `letsencrypt` and `<fullname>-tls`. |
 
-The optional Ingress routes only the exact paths `/` and `/api/feedback`
+The optional Ingress routes only the exact paths `/`, `/api/feedback` and `/api/village`
 and the `/play` prefix to the game's HTTP port. Kubernetes probes reach the
 pod directly. The inbox stays on loopback. The chart requests a certificate
 for the configured hostname using an existing cert-manager ClusterIssuer.
+
+The public village uses a WebSocket upgrade on `/api/village` through
+the same Service and TLS host. Preserve the request host and WebSocket
+upgrade headers at any additional proxy. No extra port or outbound connection
+is needed. Keep one replica so every client reaches the same in-memory
+village. A rollout ends the current match. Check the new route by choosing
+**Join village** from two browsers and confirming **2/7 online**.
 
 ## Isolate the game
 

@@ -38,7 +38,7 @@ var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a
 
 func (f feedback) valid() bool {
 	return uuid.MatchString(f.ID) &&
-		slices.Contains([]string{"Title screen", "Timed round", "Free roam"}, f.Mode) &&
+		slices.Contains([]string{"Title screen", "Timed round", "Free roam", "Public village"}, f.Mode) &&
 		slices.Contains([]string{"", "Yes", "Maybe", "No"}, f.Replay) &&
 		slices.Contains([]string{"", "Steering & camera", "Hills & jumps", "Snowballs", "Presents & sleighs", "Scoring", "Performance", "Bug", "Other"}, f.Topic) &&
 		(f.Replay != "" || f.Note != "") && utf8.RuneCountInString(f.Note) <= 1000
@@ -158,10 +158,12 @@ func (s *store) save(f feedback) error {
 func (s *store) submit(w http.ResponseWriter, r *http.Request) {
 	origin, err := url.Parse(r.Header.Get("Origin"))
 	site := r.Header.Get("Sec-Fetch-Site")
+	// Keep feedback working in V6 tabs that were open during the rollout.
+	playtest := r.Header.Get("X-Playtest")
 	if err != nil || len(r.Header.Values("Origin")) != 1 || (origin.Scheme != "https" && origin.Scheme != "http") ||
 		!strings.EqualFold(origin.Host, r.Host) || origin.Host == "" || origin.User != nil ||
 		origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" ||
-		(site != "" && site != "same-origin") || r.Header.Get("X-Playtest") != "v6" {
+		(site != "" && site != "same-origin") || (playtest != "v7" && playtest != "v6") {
 		http.Error(w, "same-origin submissions only", 403)
 		return
 	}
