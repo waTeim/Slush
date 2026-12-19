@@ -1,12 +1,20 @@
 'use strict';
 // Coordinates are metres. +Y is up and the camera initially looks toward +Z.
 const TAU=2*Math.PI, clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), {sin,cos,hypot,sqrt,abs}=Math;
-const BOUND_X=108, BOUND_Z=90, DURATION=150, MAX_SNOW=5, CRUISE=15.5, TURBO_SPEED=21, DASH_SPEED=25;
-const BASE_DELAY=30/90, TURBO_DELAY=16/90, POWER_TIME=6;
-const ULTRA_RADIUS=12, ULTRAS_PER_LAMP=9, PICKUP_ASSIST=.85;
+const BOUND_X=108, BOUND_Z=90, DURATION=150, MAX_SNOW=5, CRUISE=15.5, REVERSE_SPEED=5.5, TURBO_SPEED=21, DASH_SPEED=25;
+// Both intervals are whole ticks at 90 Hz. One conversion still
+// supplies three seconds of continuous fire at the normal rate.
+const BASE_RATE=5, BASE_DELAY=1/BASE_RATE, TURBO_DELAY=1/9, POWER_TIME=6;
+const ULTRA_RADIUS=12, ULTRAS_PER_LAMP=3*BASE_RATE, SHIELDS_PER_LAMP=3, PICKUP_ASSIST=.85;
 const PROJECTILE_LIMIT=300;
-const ULTRA_REWARD='+'+ULTRAS_PER_LAMP+' Ultras  ·  −1 lamp  ·  ';
+const CRASHES_TO_SPLIT=3, MERGE_GRACE=1.5, MERGED_TURN=.75;
+const SCALE_PER_EXTRA_HEAD=.8;
+const MAGNET_REACH=4.5, BALL_CHARGE_TIME=1, SHOCK_RADIUS=12, LEAP_SPEED=13;
+const KING_TIME=8, KING_GIFTS=24, KING_STRIKES=6;
 const powers={
+ king:{title:'King of Christmas',color:'#ffdb55'},
+ leap:{title:'Giant Leap',color:'#53f9ff'},
+ giant:{title:'Wrecking Ball',color:'#ff9652'},
  ultra:{title:'Blizzard',color:'#ffdb42'},
  turbo:{title:'Overdrive',tip:'Rapid throws + wild drift',color:'#63fff7'},
  thunder:{title:'Thundersnow',tip:'Giant snowballs + shockwaves',color:'#ffb5ff'}
@@ -96,7 +104,10 @@ function vertical(g,p,dt){
  if(p.air){
   p.y+=dt*(p.vy-8.5*dt);p.vy-=17*dt;
   if(p.y>floor)return;
-  if(p.vy<-5&&closeTo(g,p.x,p.z)){
+  if(p.leaping){
+   p.leaping=false;
+   if(p.crew)shockwave(g,p.crew,p,'leap')
+  }else if(p.vy<-5&&closeTo(g,p.x,p.z)){
    g.visual('landing',p.x,floor+.18,p.z,p.i);
    if(!p.i)g.sound('landing')
   }
@@ -120,23 +131,48 @@ function distance(a,b){return hypot(a.x-b.x,a.z-b.z)}
 function district(pos){return zones.reduce((a,b)=>distance(pos,a)<distance(pos,b)?a:b)}
 function level(p){return Math.min(5,1+Math.floor(p.mass))}
 function lampCapacity(p){return 1+Math.floor((level(p)-1)/2)}
-function scaleOf(p){return 1+.235*p.mass}
+// A giant has one physical body. Its first skater owns the flat list
+// of drivers. Joining another giant never creates nested hosts.
+function members(p){
+ const body=p.host||p;
+ return body.crew||[body]
+}
+function totalSnow(p){
+ let sum=0;
+ for(const driver of p.crew)sum+=driver.mass;
+ return sum
+}
+function weight(p){return p.crew?Math.min(MAX_SNOW,totalSnow(p)):p.mass}
+function scaleOf(p){
+ const body=p.host||p;
+ if(!body.crew)return 1+.235*body.mass;
+ // Extra heads keep adding bulk even when the crew has maxed out its snow.
+ return 2.6+SCALE_PER_EXTRA_HEAD*(body.crew.length-2)+.125*Math.min(2*MAX_SNOW,totalSnow(body))
+}
+function overdrive(p){return p.crew?p.crew.some(q=>q.power==='turbo'):p.power==='turbo'}
 function sizeOf(p){return .91*scaleOf(p)}
-function headY(p){return 2.04*scaleOf(p)}
+function headY(p){return ((p.host||p).crew?.length>=4?2.58:2.04)*scaleOf(p)}
 function radius(p){return sizeOf(p)}
-function turnRate(p,ice){return 6.4/(1+.59*p.mass)*(ice?.29:1)*(p.power==='turbo'?.77:1)}
+function turnRate(p,ice,wheel=false){
+ const body=p.host||p,mass=weight(body);
+ const grip=6.4/(1+.59*mass)*(ice?.29:1)*(overdrive(body)?.77:1)*(body.air?.33:1);
+ const limit=wheel?Math.min(grip,2.56/(1+.132*mass)*(body.air?.42:1)):grip;
+ return limit*(body.crew?MERGED_TURN/(1+.055*(body.crew.length-2)):1)
+}
 function grow(g,p,amount){
  const old=level(p);p.mass=Math.min(MAX_SNOW,p.mass+amount);
  if(p.i===0)g.peak=Math.max(g.peak,level(p));
- if(level(p)>old){
+ if(!p.host&&level(p)>old){
   g.visual('level',p.x,p.y+headY(p)+1.5,p.z,level(p));
   if(!p.i)g.sound('level',level(p))
  }
 }
 function body(i,x,z){
- return {i,x,z,vx:0,vz:0,y:elevation(x,z),vy:0,air:false,jumpLock:0,jumps:0,lamps:0,lampsTaken:0,ultras:0,ultrasFired:0,armed:false,
+ return {i,x,z,vx:0,vz:0,y:elevation(x,z),vy:0,air:false,jumpLock:0,jumps:0,lamps:0,lampsTaken:0,ultras:0,ultrasFired:0,shields:0,shieldsUsed:0,shielded:false,armed:false,
  mass:.24,points:0,hit:0,cool:0,arm:0,dash:0,boost:0,
- speed:0,lean:0,heading:0,crash:0,breaks:0,chain:0,ice:false,drift:0,skid:0,roll:0,wobble:0,wait:0,tx:x,tz:z,face:i?Math.PI:0,armSpan:.32,power:null,active:0};
+ crew:null,host:null,crashesLeft:0,grace:0,merges:0,maxHeads:1,ballCharge:0,leaping:false,
+ direction:'',vote:0,leapHits:0,ballHits:0,kingHits:0,kingGifts:0,
+ speed:0,reversing:false,lean:0,heading:0,crash:0,breaks:0,chain:0,ice:false,drift:0,skid:0,roll:0,wobble:0,wait:0,tx:x,tz:z,face:i?Math.PI:0,armSpan:.32,power:null,active:0};
 }
 function basis(yaw){return {rx:cos(yaw),rz:-sin(yaw),fx:sin(yaw),fz:cos(yaw)}}
 function local(p,b,x,z){return {x:p.x+b.rx*x+b.fx*z,z:p.z+b.rz*x+b.fz*z}}
@@ -188,22 +224,78 @@ function village(){
   }))continue;
   add(k,x,z,s);
  }
+ // Fixed gift types let players learn a route without moving any landmarks.
+ list.filter(o=>o.k===9).forEach((o,i)=>{if(i%4===3)o.power='turbo'});
  return list
 }
 function newRound(sound=()=>{},visual=()=>{},free=false){
- const g={time:0,free,number:0,next:4.2,yaw:0,run:null,world:village(),
+ const g={time:0,free,number:0,next:4.2,yaw:0,run:null,storm:null,kings:0,world:village(),
   people:[[0,-6.2],[-9,5.5],[10,6],[6,15],[-62,52],[63,-49],[-67,-51]].map((a,i)=>body(i,...a)),
   stars:zones.map(a=>({...a,taken:false})),found:0,peak:1,balls:[],sound,visual,
-  aim:null,tags:0,spray:0,snowfalls:0,patches:[],evaded:0,pickups:[],gifts:0,collected:0,tracks:[],toast:'',until:0};
+  call:null,callTimes:{},specials:{},aim:null,tags:0,spray:0,snowfalls:0,patches:[],evaded:0,pickups:[],gifts:0,collected:0,tracks:[],toast:'',until:0};
  return g
 }
 function message(g,s,dur=1.5){g.toast=s;g.until=g.time+dur}
 function closeTo(g,x,z,d=33){const p=g.people[0];return hypot(p.x-x,p.z-z)<d}
-function dash(g,dx,dz){
- const p=g.people[0];if(p.dash>0||clearance(p)>.5)return;
+// Only the local player's moves get a callout. Collapse a volley into
+// one call, and let a larger fusion supersede the previous head count.
+function callMove(g,kind){
+ const fusion=kind.startsWith('merge'),shout=kind==='giant';
+ const cooldown=fusion?1.25:kind==='ultra'||shout?4:2.2;
+ if(g.time-(g.callTimes[kind]??-Infinity)<cooldown)return;
+ // The ultimate gets its whole line, even if a Wrecking Ball fires.
+ if(kind!=='king'&&g.call&&g.call.kind!=='start'){
+  const age=g.time-g.call.time;
+  if((g.call.kind==='giant'||g.call.kind==='king')&&age<g.call.duration)return;
+  if(age<.85&&!shout&&!fusion&&kind!=='leap'&&kind!=='shield')return
+ }
+ g.call={kind,time:g.time,duration:shout||kind==='king'?2.2:1.32};
+ g.callTimes[kind]=g.time
+}
+function hasReserve(p){return p.ultras>0||p.shields>0}
+function kingNeeds(p){
+ const needs=[];
+ if(!p.crew||p.crew.length<3)needs.push('3 heads');
+ if(p.lamps<lampCapacity(p))needs.push('lamps');
+ if(!p.ultras)needs.push('shots');
+ if(!p.shields)needs.push('shield');
+ return needs.join(' + ')
+}
+function castKing(g){
+ if(g.storm||(!g.free&&g.time>=DURATION))return false;
+ const p=g.people[0],need=kingNeeds(p);
+ if(need){message(g,'King of Christmas needs '+need);return false}
+ p.lamps=p.shields=p.ultras=0;p.armed=false;
+ // Only the caster pays. The original heads retain lightning credit
+ // after a split, just as they do for an in-flight Wrecking Ball.
+ g.storm={start:g.time,crew:p.crew.slice(),falling:[],dropped:0,strikes:0,bolt:null};
+ g.kings++;
+ callMove(g,'king');g.sound('king');
+ g.visual('wave',p.x,.1,p.z,'king');
+ return true
+}
+function dash(g,dx,dz,driver=g.people[0]){
+ const p=driver.host||driver;
+ if(p.dash>0||clearance(p)>.5)return;
  if(hypot(dx,dz)>.1&&p.speed<1)p.heading=Math.atan2(dx,dz);
- p.speed=DASH_SPEED;p.dash=1.75;p.boost=.31;launch(p,2.3);
- g.sound('dash');g.visual('dash',p.x,p.y+.25,p.z,p.i)
+ p.leaping=!!p.crew;
+ p.reversing=false;p.speed=DASH_SPEED;p.dash=p.leaping?2.75:1.75;p.boost=.31;
+ launch(p,p.leaping?LEAP_SPEED:2.3);
+ if(p.leaping)for(const driver of p.crew)driver.jumps++;
+ // Commit only on a successful launch. Switching Ultra mid-dash cannot
+ // start or cancel a shield, even when this was the last charge.
+ p.shielded=driver.armed&&driver.shields>0;
+ if(p.shielded){
+  driver.shields--;driver.shieldsUsed++;
+  if(!hasReserve(driver))driver.armed=false;
+  if(!driver.i)message(g,'Invulnerable dash  ·  '+driver.shields+' left',.85)
+ }
+ if(p.crew)syncCrew(p);
+ if(!p.i){
+  g.sound(p.leaping?'leap':'dash');
+  if(p.leaping||p.shielded)callMove(g,p.leaping?'leap':'shield')
+ }
+ if(closeTo(g,p.x,p.z))g.visual('dash',p.x,p.y+.25,p.z,p.i)
 }
 // The same thrust and power limits apply to every skater. Limit launch
 // force at low speeds, then spend a fixed amount of kinetic energy per tick.
@@ -221,44 +313,55 @@ function follow(g,dt){
  g.floor=h-rise*Math.exp(-9*dt);
  const aim=h+clearance(p)*.86;
  g.lift=aim+((g.lift??aim)-aim)*Math.exp(-8*dt);
- const back=p.mass*.76+p.speed*.085;
+ const back=weight(p)*.76+p.speed*.085+(p.crew?4:0);
  g.pull=back+((g.pull??back)-back)*Math.exp(-3.1*dt)
 }
 function steer(p,dt,x,z,brake=false,turnStick=null){
  p.ice=frozen(p.x,p.z);
- const moving=!brake&&hypot(x,z)>.05;
- const desired=moving?Math.atan2(x,z):p.heading;
- const gap=turnStick===null?delta(desired,p.heading):turnStick;
+ // Speed stays a magnitude for growth, collisions and the camera. Change
+ // direction only at rest, so pulling back first applies the usual brake.
+ const forward=!brake&&hypot(x,z)>.05;
+ if(!p.speed&&!p.air)p.reversing=brake;
+ const stopping=p.reversing?forward:brake;
+ const moving=(forward||brake)&&!stopping;
+ const direction=p.reversing?-1:1;
+ const desired=forward?Math.atan2(x,z):p.heading;
  const wheel=turnStick!==null;
+ const gap=wheel?direction*turnStick:delta(desired,p.heading);
  const slip=p.ice?clamp((moving?abs(gap):1.2)-.24)*clamp(p.speed/CRUISE):0;
  p.drift+=(slip-p.drift)*Math.min(1,dt*8);
- const top=p.power==='turbo'?TURBO_SPEED:CRUISE;
+ const mass=weight(p),top=p.reversing?REVERSE_SPEED:overdrive(p)?TURBO_SPEED:CRUISE;
  const goal=p.boost?DASH_SPEED:p.air?p.speed:moving?top:0;
  if(moving){
-  const turn=turnRate(p,p.ice)*dt*(p.air?.33:1);
-  if(wheel)p.heading+=gap*Math.min(turn,dt*2.56/(1+.132*p.mass)*(p.air?.42:1));
+  const turn=turnRate(p,p.ice,wheel)*dt;
+  if(wheel)p.heading+=gap*turn;
   else if(p.speed<.35)p.heading=desired;
   else p.heading+=clamp(gap,-turn,turn)
  }
  // Turn the whole velocity vector. Mass affects acceleration, steering
  // and coasting distance but never cuts speed just for changing direction.
- if(goal>p.speed)p.speed=Math.min(goal,accelerate(p.speed,p.mass,dt));
+ if(goal>p.speed)p.speed=Math.min(goal,accelerate(p.speed,mass,dt));
  else{
-  const drag=brake?(p.ice?16:31):p.ice?2.45:8;
-  p.speed=Math.max(goal,p.speed-dt*drag/(1+.15*p.mass))
+  const drag=stopping?(p.ice?16:31):p.ice?2.45:8;
+  p.speed=Math.max(goal,p.speed-dt*drag/(1+.15*mass))
  }
  // Freewheel down a grade. Scrubbing speed is a deliberate input.
- if(!p.air&&!brake&&!p.ice&&p.speed>1&&p.speed<top+4){
+ if(!p.air&&!p.reversing&&!stopping&&!p.ice&&p.speed>1&&p.speed<top+4){
   const downhill=elevation(p.x,p.z)-elevation(p.x+sin(p.heading),p.z+cos(p.heading));
   p.speed=Math.min(top+4,p.speed+dt*12*clamp(downhill-.05))
  }
- p.vx=sin(p.heading)*p.speed;p.vz=cos(p.heading)*p.speed;
+ p.vx=sin(p.heading)*p.speed*direction;p.vz=cos(p.heading)*p.speed*direction;
  const bend=clamp(gap*1.38,-1,1)*clamp(p.speed/CRUISE);
  p.lean+=(bend-p.lean)*Math.min(1,dt*9);
  if(p.arm<.01)p.face+=delta(p.heading,p.face)*Math.min(1,dt*10);
 }
 function bounce(p,nx,nz){
  const dp=sin(p.heading)*nx+cos(p.heading)*nz;
+ // Backing into a wall should stop the skater without spinning the camera.
+ if(p.reversing){
+  if(dp>0)p.speed=p.vx=p.vz=0;
+  return
+ }
  if(dp<0)p.heading=Math.atan2(sin(p.heading)-2*dp*nx,cos(p.heading)-2*dp*nz);
 }
 function burst(g,p,shed=p.mass*.87){
@@ -294,38 +397,56 @@ function nextPickup(g,p,range=Infinity){
  return nearest
 }
 // Test the rack on arrival, before the gift's growth can unlock another slot.
-function craftUltra(p){
- if(p.lamps<lampCapacity(p))return false;
- p.lamps--;p.ultras+=ULTRAS_PER_LAMP;return true
+function giftReward(g,p,power){
+ let reward='';
+ if(p.lamps===lampCapacity(p)){
+  p.lamps--;
+  if(power==='turbo'){
+   p.shields+=SHIELDS_PER_LAMP;
+   reward='+'+SHIELDS_PER_LAMP+' dash shields'
+  }else{
+   p.ultras+=ULTRAS_PER_LAMP;
+   reward='+'+ULTRAS_PER_LAMP+' Blizzard shots'
+  }
+  reward+='  ·  −1 lamp'
+ }
+ if(power){
+  p.power=power;p.active=POWER_TIME;p.cool=0;
+  if(!p.i){g.sound('pickup',power);callMove(g,power)}
+  if(!p.host&&closeTo(g,p.x,p.z))g.visual('power',p.x,p.y+.25,p.z,power)
+ }
+ return reward
 }
 function toggleReserve(g){
  const p=g.people[0];
- if(!p.ultras){
-  message(g,p.lamps===lampCapacity(p)?'Grab a gift for '+ULTRAS_PER_LAMP+' Ultras':'Fill your lamps, then grab a gift');
+ if(!hasReserve(p)){
+  message(g,p.lamps===lampCapacity(p)?'Blue gift for shields  ·  Other gifts for shots':'Fill your lamps, then grab a gift');
   return
  }
  p.armed=!p.armed;
- message(g,p.armed?'Ultra on  ·  Blizzard shots':'Ultra off  ·  Shots saved',1.2)
+ const ready=p.shields?(p.ultras?'Blizzards + dash shields':'Dash shields'):'Blizzard shots';
+ message(g,p.armed?'Ultra on  ·  '+ready:'Ultra off  ·  Reserve saved',1.2)
 }
 function present(g,p,o){
- if(p.i&&p.lamps<lampCapacity(p))return;
- const crafted=craftUltra(p),full=level(p)===5;
+ if(p.i&&p.lamps<lampCapacity(p)&&!p.host&&!p.crew)return;
+ const reward=giftReward(g,p,o.power),full=level(p)===5;
  o.down=24;p.points+=5;
  grow(g,p,1);
  if(p.i)return;
  g.gifts++;
  g.visual('reward',o.x,elevation(o.x,o.z)+.55,o.z);
- g.sound('gift');
- message(g,crafted?ULTRA_REWARD+'+5 pts':full?'Gift!   +5 pts   ·   Max snow':'Gift!   +5 pts   ·   +1 level',1.65)
+ if(!o.power)g.sound('gift');
+ const bonus=o.power?powers[o.power].title:full?'Max snow':'+1 level';
+ message(g,(reward||bonus)+'  ·  +5 pts',1.65)
 }
 function lamp(g,p,o){
  o.down=24;p.lampsTaken++;p.points+=2;
  grow(g,p,.24);
  p.lamps=Math.min(p.lamps+1,lampCapacity(p));
- if(closeTo(g,p.x,p.z))g.visual('light',o.x,elevation(o.x,o.z)+1.4,o.z);
+ if(!p.host&&closeTo(g,p.x,p.z))g.visual('light',o.x,elevation(o.x,o.z)+1.4,o.z);
  if(!p.i){
   g.sound('lamp');
-  message(g,p.lamps===lampCapacity(p)?'Lamps full!  Grab a gift for '+ULTRAS_PER_LAMP+' Ultras':'Lamp collected!   +2 pts',1.38)
+  message(g,p.lamps===lampCapacity(p)?'Full!  Blue gifts give shields  ·  Others give shots':'Lamp collected!   +2 pts',1.38)
  }
 }
 function shedLamps(g,p){
@@ -333,24 +454,42 @@ function shedLamps(g,p){
  p.lamps=0
 }
 function solid(o){return o.k<=3||o.k===7||o.k===10}
+// Hard impacts lose a level. Lighter obstacles only knock loose progress
+// within a level. Each driver pays the cost against their own snow.
+function snowAfterImpact(p,heavy){
+ const base=level(p)-1,extra=p.mass-base;
+ return heavy&&base>0?base-1+Math.min(.72,extra):base+.35*extra
+}
+// The crash cooldown groups repeated contact with the same obstacle.
+function registerCrash(p,cooldown){
+ p.crash=cooldown;
+ if(p.crew)p.crashesLeft--
+}
+function canSmash(p,o){return !!p.crew||level(p)>=o.need}
 function crash(g,p,o,nx,nz){
- const heavy=solid(o),before=level(p),canBreak=before>=o.need;
- if(!canBreak||p.crash>0||p.speed<2.7)bounce(p,nx,nz);
- if(p.crash>0||p.speed<2.7)return;
- if(!canBreak&&(!heavy||before===1)){
+ const heavy=solid(o),before=level(p),canBreak=canSmash(p,o);
+ // Check impact speed before a reversing skater stops against the wall.
+ if(p.crash>0||p.speed<2.7){bounce(p,nx,nz);return}
+ if(!canBreak)bounce(p,nx,nz);
+ if(!canBreak&&(!heavy||before===1||p.shielded)){
   if(!p.i){message(g,'Level '+o.need+' to smash',1);g.sound('bounce')}
   return
  }
- const strength=p.mass;
- // Hard impacts lose exactly one level, even at the snow cap. Lighter
- // obstacles only knock loose some progress within the current level.
- const remaining=heavy&&before>1?before-2+Math.min(.72,strength-(before-1)):
-                 (before-1)+.35*(strength-(before-1));
  if(canBreak){
-  o.down=29;o.frost=o.thaw=o.tremor=0;p.breaks++;
+  o.down=29;o.frost=o.thaw=o.tremor=0;
+  for(const driver of members(p))driver.breaks++;
   if(closeTo(g,o.x,o.z))g.visual('break',o.x,elevation(o.x,o.z)+.6,o.z,o.k)
  }
- p.crash=heavy?.65:.26;
+ // Ordinary dashes already evade projectiles and coal. A shield also
+ // absorbs the whole impact, without bypassing the level gate above.
+ if(p.shielded)return;
+ const strength=p.mass,remaining=snowAfterImpact(p,heavy);
+ if(p.crew)for(const driver of p.crew){
+  if(driver===p)continue;
+  if(heavy)driver.lamps=0;
+  driver.mass=snowAfterImpact(driver,heavy)
+ }
+ registerCrash(p,heavy?.65:.26);
  if(heavy){shedLamps(g,p);launch(p,canBreak?6.8:5.4)}
  else launch(p,3.6);
  const count=burst(g,p,Math.max(0,strength-remaining));
@@ -362,11 +501,16 @@ function crash(g,p,o,nx,nz){
   }else if(count)message(g,'Snowburst!   '+count+' pieces',1)
  }
 }
+// The shared body is one target for direct hits and area effects. A
+// throw from either head must clear the whole body before hitting a rival.
+function canHit(owner,target){
+ return !target.host&&target!==(owner.host||owner)&&!target.boost
+}
 function tag(g,p,s){
- const owner=s.owner;if(p===owner||p.boost>0)return;
+ const owner=s.owner;if(!canHit(owner,p))return;
  const pts=s.power==='ultra'?5:s.shard?3:1;
  owner.points+=pts;owner.chain++;p.hit=.15;
- grow(g,p,s.snow);
+ for(const driver of members(p))grow(g,driver,s.snow);
  if(closeTo(g,p.x,p.z))g.visual('bonk',p.x,p.y+headY(p),p.z,p.i);
  if(!owner.i){
   if(s.shard)g.spray++;else g.tags++;
@@ -376,12 +520,18 @@ function tag(g,p,s){
  if(!p.i)g.sound('catch')
 }
 function throwAt(g,p,q,ground=false){
- if(p.cool>0||p.boost>0)return false;
+ if(p.cool>0||p.boost>0||(q.host||q)===(p.host||p))return false;
  const scenery=q.k!==undefined;
  if(scenery&&!canPack(q))return false;
- const ultra=p.armed&&p.ultras>0&&!ground;
- const power=ultra?'ultra':p.power,speed=p.power==='turbo'?35:28;
- const x=p.x,z=p.z,y=p.y+headY(p)*.85;
+ // A full charge replaces the next legal throw with a free giant shot.
+ // Keep its original owners even if they split before the ball lands.
+ const giant=p.crew&&p.ballCharge>=1&&!ground;
+ const ultra=!giant&&p.armed&&p.ultras>0&&!ground;
+ const power=giant?'giant':ultra?'ultra':p.power,speed=p.power==='turbo'?35:28;
+ // Spread automatic volleys across the shared body.
+ const crew=(p.host||p).crew;
+ const offset=giant||!crew?0:(2*crew.indexOf(p)/(crew.length-1)-1)*.57*scaleOf(p);
+ const x=p.x+cos(p.heading)*offset,z=p.z-sin(p.heading)*offset,y=p.y+headY(p)*.85;
  const t=clamp(distance(q,p)/speed,.12,1.35),lead=ground?0:.75;
  const tx=q.x+(q.vx||0)*t*lead,tz=q.z+(q.vz||0)*t*lead;
  const flight=clamp(hypot(tx-x,tz-z)/speed,.12,1.36);
@@ -390,13 +540,19 @@ function throwAt(g,p,q,ground=false){
  const ty=atTarget+(scenery?Math.min(4.8,heightOf(q)*.61):ground?.05:headY(q)*.7+inAir);
  const vx=(tx-x)/flight,vz=(tz-z)/flight,vy=(ty-y+6.5*flight*flight)/flight;
  const snow=(.28+.045*p.mass)*(ultra?2:power==='thunder'?1.5:1);
- const r=(ultra?.72:power==='thunder'?.54:.235)*(.95+.125*p.mass);
- g.balls.push({x,y,z,vx,vy,vz,age:0,owner:p,power,r,snow});
+ const r=giant?1.5:(ultra?.72:power==='thunder'?.54:.235)*(.95+.125*p.mass);
+ const shot={x,y,z,vx,vy,vz,age:0,owner:p,power,r,snow};
+ g.balls.push(shot);
+ if(giant){
+  shot.crew=p.crew;p.ballCharge=0;
+  if(!p.i)callMove(g,'giant')
+ }
  if(ultra){
+  if(!p.i)callMove(g,'ultra');
   p.ultras--;p.ultrasFired++;
   if(!p.ultras){
-   p.armed=false;
-   if(!p.i)message(g,'Barrage over  ·  Back to snowballs',1.2)
+   if(!hasReserve(p))p.armed=false;
+   if(!p.i)message(g,p.armed?'Barrage over  ·  Dash shields on':'Barrage over  ·  Back to snowballs',1.2)
   }
  }
  p.cool=p.power==='turbo'?TURBO_DELAY:BASE_DELAY;
@@ -408,10 +564,11 @@ function throwAt(g,p,q,ground=false){
 // the direction of travel, then finish packing nearby scenery.
 function autoFire(g,p){
  if(p.cool||p.boost)return;
- const dx=sin(p.heading),dz=cos(p.heading);
+ const bearing=p.reversing?p.heading+Math.PI:p.heading;
+ const dx=sin(bearing),dz=cos(bearing);
  let target=null,best=Infinity;
  for(const q of g.people){
-  if(q===p||q.boost)continue;
+  if(!canHit(p,q))continue;
   const d=distance(p,q);
   if(d>32)continue;
   const cost=d-.35*((q.x-p.x)*dx+(q.z-p.z)*dz);
@@ -430,7 +587,8 @@ function autoFire(g,p){
  throwAt(g,p,target)
 }
 
-function think(g,p,dt){
+function intent(g,p,dt,input){
+ if(!p.i)return input;
  p.wait-=dt;
  const me=g.people[0],dist=distance(me,p);
  // Pickle and Riot plan routes using the same nearby pickups as the map.
@@ -441,14 +599,119 @@ function think(g,p,dt){
  }
  if(p.wait<0||hypot(p.tx-p.x,p.tz-p.z)<1.45){
   const a=Math.random()*TAU,r=6+11*Math.random();
-  const goal=(dist<24||p.i<=2)?me:zones[(p.i+Math.floor(g.time/42))%5];
+  // A co-driver can't chase their own body. Pick a route of their own.
+  const goal=p.host!==me&&(dist<24||p.i<=2)?me:zones[(p.i+Math.floor(g.time/42))%5];
   p.tx=clamp(goal.x+sin(a)*r,-101,101);p.tz=clamp(goal.z+cos(a)*r,-83,83);
   p.wait=1.3+Math.random()*2.3
  }
- steer(p,dt,p.tx-p.x,p.tz-p.z);
+ // Only AI-led giants trigger leaps automatically. Human-led giants
+ // always leave the Dash button in the player's hands.
+ const leap=p.crew&&dist>30&&dist<44;
+ const dodge=!p.crew&&!p.host&&p.shields&&dist<10&&dist>3;
+ if((leap||dodge)&&!p.dash&&!p.air&&
+    (me.x-p.x)*sin(p.heading)+(me.z-p.z)*cos(p.heading)>.8*dist){
+  if(p.shields)p.armed=true;
+  dash(g,p.tx-p.x,p.tz-p.z,p)
+ }
+ return {x:p.tx-p.x,z:p.tz-p.z}
+}
+// Express each driver's aim as a signed turn on the same steering wheel.
+// Opposite votes cancel. An idle driver lets the other take the wheel.
+function steeringDirection(input,vote){
+ if(!input.brake&&hypot(input.x,input.z)<=.05)return '';
+ if(input.brake)return '↓';
+ return vote<-.15?'←':vote>.15?'→':'↑'
+}
+function steerTogether(p,dt,inputs){
+ const previous=p.direction;
+ let sum=0,votes=0,brake=false;
+ for(let i=0;i<p.crew.length;i++){
+  const q=p.crew[i],input=inputs[i];
+  const aim=input.x||input.z?delta(Math.atan2(input.x,input.z),p.heading):0;
+  q.vote=clamp(input.turn??aim,-1,1);
+  q.direction=steeringDirection(input,q.vote);
+  if(q.direction){sum+=q.vote;votes++}
+  brake||=!!input.brake;
+  if(i&&q.arm<.01)q.face+=delta(p.heading,q.face)*Math.min(1,dt*10)
+ }
+ // Only the lead driver's own input charges Wrecking Ball. The crew
+ // can steer the body the other way without breaking that commitment.
+ if(p.ballCharge<1){
+  if(p.direction!==previous)p.ballCharge=0;
+  if(p.direction)p.ballCharge+=dt/BALL_CHARGE_TIME;
+  if(p.ballCharge>=1-1e-9)p.ballCharge=1
+ }
+ steer(p,dt,0,votes,brake,sum/Math.max(1,votes))
+}
+function syncCrew(p){
+ for(let i=1;i<p.crew.length;i++){
+  const q=p.crew[i];
+  q.x=p.x;q.y=p.y;q.z=p.z;q.vx=p.vx;q.vy=p.vy;q.vz=p.vz;
+  q.heading=p.heading;q.speed=p.speed;q.reversing=p.reversing;
+  q.air=p.air;q.ice=p.ice;q.roll=p.roll;q.jumpLock=p.jumpLock;
+  q.boost=p.boost;q.dash=p.dash;q.shielded=p.shielded;q.crash=p.crash
+ }
+}
+function merge(g,p,q){
+ const a=members(p),b=members(q),crew=a.concat(b);
+ // Average momentum by head count. Carry forward the more damaged
+ // body's crash budget so recruiting another head never repairs a giant.
+ const share=b.length/crew.length;
+ for(const k of ['x','z','vx','vz','vy'])p[k]+=(q[k]-p[k])*share;
+ p.speed=hypot(p.vx,p.vz);
+ if(p.speed>.01)p.heading=Math.atan2(p.vx,p.vz)+(p.reversing?Math.PI:0);
+ p.air||=q.air;p.leaping||=q.leaping;
+ p.y=Math.max(elevation(p.x,p.z),p.y,q.y);
+ for(const k of ['boost','dash','jumpLock','crash'])p[k]=Math.max(p[k],q[k]);
+ p.crashesLeft=Math.min(p.crashesLeft||CRASHES_TO_SPLIT,q.crashesLeft||CRASHES_TO_SPLIT);
+ // Always replace the array. In-flight shots retain their original crew.
+ p.crew=crew;
+ for(const driver of crew){
+  if(driver!==p){
+   driver.host=p;driver.crew=null;driver.crashesLeft=0;driver.ballCharge=0;driver.leaping=false
+  }
+  driver.merges++;driver.maxHeads=Math.max(driver.maxHeads,crew.length);
+  if(driver!==p||a.length===1){driver.vote=0;driver.direction=''}
+ }
+ syncCrew(p);
+ if(closeTo(g,p.x,p.z))g.visual('merge',p.x,p.y+sizeOf(p),p.z,q.i);
+ if(!p.i){g.aim=null;g.sound('merge');callMove(g,'merge'+crew.length)}
+}
+function split(g,p){
+ const crew=p.crew;
+ syncCrew(p);
+ p.crew=null;p.crashesLeft=0;p.ballCharge=0;p.leaping=false;
+ for(const q of crew){
+  q.host=null;q.grace=MERGE_GRACE;q.direction='';q.vote=0
+ }
+ // Fan out from the original driver. Try wider rings at a wall or
+ // in a crowd, checking every previously placed skater.
+ for(let i=1;i<crew.length;i++){
+  const q=crew[i],r=radius(q),gap=radius(p)+r+.45;
+  const start=p.heading+Math.PI/2+TAU*(i-1)/(crew.length-1);
+  place:for(let ring=0;ring<7;ring++)for(let j=0;j<16;j++){
+   const angle=start+Math.ceil(j/2)*(j%2?1:-1)*TAU/16;
+   const pos={x:p.x+(gap+ring*2)*sin(angle),z:p.z+(gap+ring*2)*cos(angle)};
+   if(abs(pos.x)+r>BOUND_X||abs(pos.z)+r>BOUND_Z)continue;
+   if(crew.some((other,k)=>k<i&&distance(pos,other)<r+radius(other)+.2))continue;
+   if(g.world.some(o=>canPack(o)&&distance(pos,o)<r+o.r))continue;
+   q.x=pos.x;q.z=pos.z;break place
+  }
+  const floor=elevation(q.x,q.z);
+  q.y=q.air?Math.max(q.y,floor):floor;q.wait=0
+ }
+ if(closeTo(g,p.x,p.z))g.visual('split',p.x,p.y+sizeOf(p),p.z,crew[1].i);
+ if(!p.i){g.sound('split');message(g,'Back in control!',1.1)}
+}
+// Reserve the pickup immediately and animate it flying to the giant.
+// Leave the spawn point in place for the map and the next respawn.
+function pickupReach(p){return radius(p)+PICKUP_ASSIST+(p.crew?MAGNET_REACH:0)}
+function pullPickup(g,p,o){
+ if(!p.crew||distance(p,o)<=radius(p)||!closeTo(g,p.x,p.z))return;
+ g.visual('pull',o.x,elevation(o.x,o.z)+.5,o.z,{target:p,lamp:o.k===11,power:o.power})
 }
 function ram(g,p){
- const r=radius(p);
+ const r=radius(p),reachForGifts=pickupReach(p);
  if(abs(p.x)+r>BOUND_X){
   const d=Math.sign(p.x);p.x=d*(BOUND_X-r);bounce(p,-d,0)
  }
@@ -456,12 +719,18 @@ function ram(g,p){
   const d=Math.sign(p.z);p.z=d*(BOUND_Z-r);bounce(p,0,-d)
  }
  for(const o of g.world){
-  const reach=o.r+r+((o.k===9||o.k===11)?PICKUP_ASSIST:0);
+  const reach=o.r+(o.k===9||o.k===11?reachForGifts:r);
   if(o.down||abs(o.x-p.x)>reach||abs(o.z-p.z)>reach)continue;
   const d=distance(o,p);if(d>=reach)continue;
   const feet=clearance(p);
-  if(o.k===9){if(feet<1.45&&availableTo(p,o))present(g,p,o);continue}
-  if(o.k===11){if(feet<2.5&&availableTo(p,o))lamp(g,p,o);continue}
+  if(o.k===9||o.k===11){
+   if(feet<(o.k===9?1.45:2.5)&&availableTo(p,o)){
+    pullPickup(g,p,o);
+    const collect=o.k===9?present:lamp;
+    for(const driver of members(p))collect(g,driver,o)
+   }
+   continue
+  }
   const obstacleHeight=heightOf(o);
   if(feet>.25&&p.y>elevation(o.x,o.z)+obstacleHeight)continue;
   const nx=d?(p.x-o.x)/d:1,nz=d?(p.z-o.z)/d:0;
@@ -492,7 +761,7 @@ function packSnow(g,o,s){
  o.tremor=.16;
  if(o.thaw>0)return;
  const first=!o.frost;
- o.frost=Math.min(3,(o.frost||0)+(s.power==='thunder'||s.power==='ultra'?3:1));
+ o.frost=Math.min(3,(o.frost||0)+(s.power==='thunder'||s.power==='ultra'||s.power==='giant'?3:1));
  o.melt=8;
  if(first){
   player.points++;
@@ -528,8 +797,10 @@ function collectPowder(g){
   const a=g.patches[j];
   if(g.time-a.t>7){g.patches.splice(j,1);continue}
   for(const p of g.people){
-   if(p.air||p.mass>=MAX_SNOW||distance(a,p)>radius(p)+a.r*.8)continue;
-   grow(g,p,.19*a.r);
+   if(p.host||p.air||distance(a,p)>radius(p)+a.r*.8)continue;
+   const crew=members(p);
+   if(crew.every(q=>q.mass>=MAX_SNOW))continue;
+   for(const driver of crew)grow(g,driver,.19*a.r);
    if(closeTo(g,a.x,a.z))g.visual('puff',a.x,elevation(a.x,a.z)+.13,a.z);
    g.patches.splice(j,1);break
   }
@@ -546,21 +817,97 @@ function blizzard(g,s,hit){
   g.visual('wave',s.x,.1,s.z,'ultra');g.sound('boom')
  }
 }
+// Score one launch per opposing body. Credits stay with the drivers
+// who triggered the move, even across a split or another merge.
+function shockwave(g,crew,center,kind){
+ let hits=0;
+ for(const target of g.people){
+  if(target.host||target.boost||distance(target,center)>SHOCK_RADIUS)continue;
+  if(crew.some(driver=>(driver.host||driver)===target))continue;
+  launch(target,8.5);target.hit=.15;hits++;
+  if(target.crew)syncCrew(target)
+ }
+ if(hits){
+  for(const driver of crew){
+   driver.points+=3*hits;
+   if(kind==='king')driver.kingHits+=hits;
+   else if(kind==='leap')driver.leapHits+=hits;else driver.ballHits+=hits
+  }
+  if(!crew[0].i){
+   const old=g.specials[kind];
+   g.specials[kind]={time:g.time,hits:hits+(old&&g.time-old.time<.65?old.hits:0)}
+  }
+ }
+ if(kind==='king'||closeTo(g,center.x,center.z,45)){
+  g.visual('wave',center.x,.1,center.z,kind);
+  if(kind==='king')g.sound('lightning',center.n);else g.sound('boom')
+ }
+}
+// A falling parcel keeps its landing spot even when the player turns.
+// Try adjacent lanes to avoid buildings and marked coal landing zones.
+function stormSpot(g,side,ahead){
+ const p=g.people[0],b=basis(g.yaw);
+ for(const dz of [0,6,-6,12,-12])for(const dx of [0,5,-5,10,-10]){
+  const spot=local(p,b,side+dx,ahead+dz);
+  spot.x=clamp(spot.x,2-BOUND_X,BOUND_X-2);
+  spot.z=clamp(spot.z,2-BOUND_Z,BOUND_Z-2);
+  if(g.run?.drops.some(d=>!d.power&&!d.done&&distance(d,spot)<3.75))continue;
+  if(!g.world.some(o=>canPack(o)&&distance(o,spot)<o.r+1))return spot
+ }
+ return {x:p.x,z:p.z}
+}
+function kingStorm(g){
+ const s=g.storm,t=g.time-s.start+1e-9,p=g.people[0];
+ while(s.dropped<KING_GIFTS&&t>=s.dropped*.25){
+  const i=s.dropped++,lane=[-1,1,0,1,-1,0][i%6];
+  const spot=stormSpot(g,lane*(8+i%5*2)+sin(i*7)*2,12+i*8%21);
+  s.falling.push({...spot,born:i*.25,fall:1.25+.1*(i%4),power:i%3===1?'turbo':null})
+ }
+ for(let i=s.falling.length-1;i>=0;i--){
+  const d=s.falling[i];
+  if(t<d.born+d.fall)continue;
+  s.falling.splice(i,1);
+  g.pickups.push({x:d.x,z:d.z,age:0,power:d.power,royal:true});
+  g.visual('land',d.x,elevation(d.x,d.z),d.z,'king')
+ }
+ if(s.strikes<KING_STRIKES&&t>=.65+s.strikes*1.2){
+  const n=s.strikes++,b=basis(g.yaw);
+  // With seven heads together there are no rivals. Strike the ground
+  // instead so the lightning still leaves fresh powder along the route.
+  const rivals=g.people.filter(q=>{
+   if(q.host||q.boost||s.crew.some(r=>(r.host||r)===q))return false;
+   const x=q.x-p.x,z=q.z-p.z,forward=x*b.fx+z*b.fz;
+   return forward>3&&forward<38&&abs(x*b.rx+z*b.rz)<9+forward*.55
+  });
+  const {x,z}=rivals.length?rivals[n%rivals.length]:stormSpot(g,(n%2?1:-1)*(9+n%3*3),16+n%3*5);
+  s.bolt={x,z,n,time:g.time};
+  shockwave(g,s.crew,s.bolt,'king');
+  g.visual('flurry',x,elevation(x,z)+.3,z);
+  for(let i=0;i<6;i++){
+   const a=i*TAU/6;
+   leavePowder(g,{owner:p,x:x+4*cos(a),z:z+4*sin(a)})
+  }
+ }
+ if(t>=KING_TIME)g.storm=null
+}
 function updateBalls(g,dt){
  for(let i=g.balls.length-1;i>=0;i--){
   const s=g.balls[i];
   s.x+=s.vx*dt;s.y+=s.vy*dt-6.5*dt*dt;s.z+=s.vz*dt;s.vy-=13*dt;s.age+=dt;
   let hit=null;
   for(const p of g.people){
-   if(p===s.owner||p.boost>0)continue;
+   if(!canHit(s.owner,p)||s.crew?.some(driver=>(driver.host||driver)===p))continue;
    if(distance(p,s)<radius(p)+s.r&&s.y>p.y-s.r&&s.y<p.y+headY(p)+scaleOf(p)*.73+s.r){
     hit=p;break
    }
   }
   const o=hit?null:sceneryHit(g,s);
-  const landed=s.y<elevation(s.x,s.z)+.08;
+  const landed=s.y<elevation(s.x,s.z)+(s.power==='giant'?s.r:.08);
   if(hit||o||landed||abs(s.x)>BOUND_X+2||abs(s.z)>BOUND_Z+2||s.age>2.3){
-   if(s.power==='ultra')blizzard(g,s,hit);
+   if(s.power==='giant'){
+    if(o)packSnow(g,o,s);
+    shockwave(g,s.crew,s,'giant')
+   }else if(s.power==='ultra')blizzard(g,s,hit);
    else{
     if(o)packSnow(g,o,s);
     else if(landed&&!hit)leavePowder(g,s);
@@ -599,7 +946,7 @@ function runStart(g){
  good.power=g.number%2?'thunder':'turbo';
  // Reserve a landing zone for every present, including any still on
  // the ground from the last pass. Never paint danger over a reward.
- const safe=[good,...g.pickups,...g.world.filter(o=>o.k===9&&!o.down)];
+ const safe=[good,...g.pickups,...(g.storm?.falling??[]),...g.world.filter(o=>o.k===9&&!o.down)];
  for(let i=drops.length-1;i>=0;i--){
   if(drops[i]!==good&&safe.some(gift=>distance(gift,drops[i])<3.75))drops.splice(i,1)
  }
@@ -631,8 +978,9 @@ function sleigh(g,dt){
    }
    g.visual('coal',d.x,elevation(d.x,d.z)+.25,d.z);if(closeTo(g,d.x,d.z,24))g.sound('parcel');
    for(const p of g.people){
-    if(distance(p,d)>1.5+radius(p)*.62||p.boost||p.crash||clearance(p)>1.4)continue;
-    shedLamps(g,p);p.mass*=.34;launch(p,8.5);p.crash=.46;p.speed=16.5;
+    if(p.host||distance(p,d)>1.5+radius(p)*.62||p.boost||p.crash||clearance(p)>1.4)continue;
+    if(p.crew)for(const driver of p.crew)if(driver!==p){driver.lamps=0;driver.mass*=.34}
+    shedLamps(g,p);p.mass*=.34;launch(p,8.5);registerCrash(p,.46);p.reversing=false;p.speed=16.5;
     p.heading=Math.atan2(p.x-d.x,p.z-d.z-.01);
     if(!p.i){g.sound('ouch');g.visual('hit');r.tagged=true;message(g,'Sleigh hit!   Snow scattered',1.1)}
    }
@@ -641,15 +989,22 @@ function sleigh(g,dt){
  }
  for(let i=g.pickups.length-1;i>=0;i--){
   const drop=g.pickups[i];drop.age+=dt;
-  if(distance(drop,player)<radius(player)+1.3+PICKUP_ASSIST&&clearance(player)<1.6){
-   const crafted=craftUltra(player);
-   player.power=drop.power;player.active=POWER_TIME;player.cool=0;
-   grow(g,player,1.55);g.collected++;
-   g.sound('pickup',player.power);g.visual('reward',drop.x,elevation(drop.x,drop.z)+.6,drop.z);
-   g.visual('power',player.x,player.y+.25,player.z,player.power);
-   message(g,(crafted?ULTRA_REWARD:'Gift!   ')+powers[player.power].title,1.55);
+  if(distance(drop,player)<pickupReach(player)+1.3&&clearance(player)<1.6){
+   pullPickup(g,player,drop);
+   const reward=giftReward(g,player,drop.power);
+   for(const driver of members(player)){
+    if(driver!==player)giftReward(g,driver,drop.power);
+    if(drop.royal){driver.kingGifts++;driver.points+=5}
+    grow(g,driver,drop.royal?1:1.55)
+   }
+   if(!drop.royal)g.collected++;
+   g.visual('reward',drop.x,elevation(drop.x,drop.z)+.6,drop.z);
+   if(drop.royal){
+    if(!drop.power)g.sound('gift');
+    message(g,(reward||'Royal gift')+'  +5',1.1)
+   }else message(g,reward||'Gift!   '+powers[drop.power].title,1.55);
    g.pickups.splice(i,1)
-  }else if(drop.age>15)g.pickups.splice(i,1)
+  }else if(drop.age>(drop.royal?8:15))g.pickups.splice(i,1)
  }
 }
 function step(g,dt,input){
@@ -665,41 +1020,59 @@ function step(g,dt,input){
      (o.k===9&&g.run?.drops.some(d=>!d.done&&distance(d,o)<3.75))))o.down=2
  }
  for(const p of g.people){
-  for(const key of ['boost','dash','arm','hit','cool','crash','active','skid','jumpLock'])p[key]=p[key]<=dt+1e-9?0:p[key]-dt;
+  for(const key of ['boost','dash','arm','hit','cool','crash','active','skid','jumpLock','grace'])p[key]=p[key]<=dt+1e-9?0:p[key]-dt;
+  if(!p.boost)p.shielded=false;
   if(p.power&&!p.active){p.power=null;if(!p.i)g.sound('fade')}
-  if(p.i)think(g,p,dt);else steer(p,dt,input.x,input.z,input.brake,input.turn);
+ }
+ for(const p of g.people){
+  if(p.host)continue;
+  if(p.crew)steerTogether(p,dt,p.crew.map(q=>intent(g,q,dt,input)));
+  else{
+   const a=intent(g,p,dt,input);
+   steer(p,dt,a.x,a.z,a.brake,a.turn)
+  }
   p.x+=dt*p.vx;p.z+=dt*p.vz;vertical(g,p,dt);
   const len=dt*p.speed;
-  p.roll+=len;p.wobble=.028*sin(g.time*5+p.i);
-  if(!p.air&&!p.ice&&len>0)grow(g,p,len*.053);
+  p.roll+=p.reversing?-len:len;p.wobble=.028*sin(g.time*5+p.i);
+  if(!p.air&&!p.ice&&len>0){
+   for(const driver of members(p))grow(g,driver,len*.053)
+  }
   if(!p.air&&p.skid<=0&&len>0&&closeTo(g,p.x,p.z,39)){
    p.skid=.059;
    g.tracks.push({x:p.x,z:p.z,r:sizeOf(p),ice:p.ice,t:g.time,i:p.i})
   }
  }
  for(let i=1;i<g.people.length;i++)for(let j=0;j<i;j++){
-  const a=g.people[i],p=g.people[j],d=distance(a,p)||.01,diff=radius(a)+radius(p)-d;
-  if(diff<=0||a.y>p.y+headY(p)||p.y>a.y+headY(a))continue;
-  const nx=(a.x-p.x)/d,nz=(a.z-p.z)/d;
-  const f=(1+p.mass)/(2+a.mass+p.mass);
-  a.x+=nx*diff*f;a.z+=nz*diff*f;p.x-=nx*diff*(1-f);p.z-=nz*diff*(1-f);
-  if(a.mass<=p.mass+.3)bounce(a,nx,nz);
-  if(p.mass<=a.mass+.3)bounce(p,-nx,-nz)
+  const a=g.people[i],p=g.people[j];
+  if(p.host||a.host||p.shielded||a.shielded||p.grace||a.grace)continue;
+  if(distance(a,p)>=radius(a)+radius(p)||a.y>p.y+headY(p)||p.y>a.y+headY(a))continue;
+  merge(g,p,a)
  }
  for(const p of g.people){
+  if(p.host)continue;
   ram(g,p);
   const floor=elevation(p.x,p.z);
-  if(!p.air||p.y<floor)p.y=floor
+  if(!p.air||p.y<floor)p.y=floor;
+  if(p.crew)syncCrew(p)
  }
  for(const s of g.stars){
   if(!s.taken&&distance(me,s)<radius(me)+1.42){
-   s.taken=true;g.found++;me.points+=15;grow(g,me,.85);
+   s.taken=true;g.found++;
+   for(const driver of members(me)){driver.points+=15;grow(g,driver,.85)}
    message(g,g.found===5?'All five stars!   +15':s.name+'   +15',2.4);
    g.visual('power',s.x,elevation(s.x,s.z)+1,s.z,'star');g.sound('star')
   }
  }
  while(g.tracks.length&&g.time-g.tracks[0].t>2.6)g.tracks.shift();
  for(const p of g.people)autoFire(g,p);
- collectPowder(g);updateBalls(g,dt);sleigh(g,dt);follow(g,dt)
+ collectPowder(g);updateBalls(g,dt);
+ if(g.storm)kingStorm(g);
+ sleigh(g,dt);
+ // Finish all contacts before separating, including sleigh impacts.
+ for(const p of g.people)if(p.crew){
+  if(!p.crashesLeft)split(g,p);
+  else if(p.crash)syncCrew(p)
+ }
+ follow(g,dt)
 }
-if(typeof module!=='undefined')module.exports={nextPickup,lampCapacity,toggleReserve,ULTRAS_PER_LAMP,ULTRA_RADIUS,BOUND_X,BOUND_Z,basis,delta,local,roads,follow,newRound,step,runStart,throwAt,dash,steer,turnRate,tag,burst,crash,level,scaleOf,frozen,parcelPos,planePos,updateBalls,grow,accelerate,CRUISE,DURATION,elevation,clearance,jumps,solid,canPack,heightOf};
+if(typeof module!=='undefined')module.exports={castKing,kingNeeds,KING_TIME,KING_GIFTS,KING_STRIKES,BALL_CHARGE_TIME,SHOCK_RADIUS,CRASHES_TO_SPLIT,MERGE_GRACE,steerTogether,nextPickup,lampCapacity,toggleReserve,ULTRAS_PER_LAMP,SHIELDS_PER_LAMP,ULTRA_RADIUS,BOUND_X,BOUND_Z,basis,delta,local,roads,follow,newRound,step,runStart,throwAt,dash,steer,turnRate,tag,burst,crash,level,scaleOf,frozen,parcelPos,planePos,updateBalls,grow,accelerate,CRUISE,REVERSE_SPEED,DURATION,elevation,clearance,jumps,solid,canPack,heightOf};

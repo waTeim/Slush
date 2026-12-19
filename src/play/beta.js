@@ -43,7 +43,7 @@
  };
  async function copyNote(){
   const a=answers();
-  const payload=['SLUSH.EXE · V6 Beta · '+a.mode,a.replay&&'Play again? '+a.replay,a.topic,a.note].filter(Boolean).join('\n');
+  const payload=[document.title+' · '+a.mode,a.replay&&'Play again? '+a.replay,a.topic,a.note].filter(Boolean).join('\n');
   try{
    await navigator.clipboard.writeText(payload);
    done('Copied. Paste your note into a message to the person who shared the game.')

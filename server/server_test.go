@@ -66,7 +66,7 @@ func TestAssetsAndPublicBoundary(t *testing.T) {
 			t.Errorf("unavailable %s", m[1])
 		}
 	}
-	for path, want := range map[string]int{"/healthz": 200, "/readyz": 200, "/play/market.png": 200, "/play/village.png": 200,
+	for path, want := range map[string]int{"/healthz": 200, "/readyz": 200, "/play/announcer.js": 200, "/play/voice.js": 200, "/play/market.png": 200, "/play/village.png": 200,
 		"/inbox": 404, "/inbox.css": 404, "/api/feedback": 405, "/data": 404, "/.git/config": 404, "/play/": 404, "/play/.env": 404, "/play/..%2fserver%2finbox.css": 404} {
 		if got := get(game, path).Code; got != want {
 			t.Errorf("%s status %d, want %d", path, got, want)
@@ -101,7 +101,7 @@ func TestSaveRestartAndInbox(t *testing.T) {
 		t.Fatal("retry failed")
 	}
 	data, err := rebuilt.page(1)
-	if err != nil || data.Total != 1 || data.Votes != 1 || data.Yes != 0 || data.Bugs != 1 || data.Rows[0].Build != version {
+	if err != nil || data.Build != version || data.Total != 1 || data.Votes != 1 || data.Yes != 0 || data.Bugs != 1 || data.Rows[0].Build != version {
 		t.Fatalf("saved data %+v %v", data, err)
 	}
 	inbox := inboxHandler(rebuilt)

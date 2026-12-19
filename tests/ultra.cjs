@@ -42,10 +42,10 @@ for(const [mass,slots] of [[1.5,1],[3.5,2],[5,3]]){
  p.x=gift.x;tick(g);
  assert.equal(p.ultras,ULTRAS_PER_LAMP);assert.equal(p.lamps,2);assert.equal(nextPickup(g,p),null);
  prop(g,11);tick(g);
- const drop={x:p.x,z:p.z,age:0,power:'turbo'};
+ const drop={x:p.x,z:p.z,age:0,power:'thunder'};
  g.pickups.push(drop);
  assert.equal(nextPickup(g,p),drop);tick(g);
- assert.equal(p.power,'turbo');assert.equal(p.ultras,2*ULTRAS_PER_LAMP);assert.equal(p.lamps,2);
+ assert.equal(p.power,'thunder');assert.equal(p.ultras,2*ULTRAS_PER_LAMP);assert.equal(p.lamps,2);
  p.speed=CRUISE;crash(g,p,{k:0,need:3,x:p.x,z:p.z},1,0);
  assert.equal(p.lamps,0);assert.equal(p.ultras,2*ULTRAS_PER_LAMP);assert.equal(p.armed,false)
 }

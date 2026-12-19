@@ -30,6 +30,7 @@ var inboxTemplate = template.Must(template.New("inbox").Funcs(template.FuncMap{
 }).Parse(inboxHTML))
 
 type pageData struct {
+	Build                                 string
 	Total, Yes, Votes, Bugs, Newer, Older int
 	Rows                                  []entry
 }
@@ -38,7 +39,7 @@ func (s *store) page(page int) (pageData, error) {
 	s.mu.RLock()
 	index := s.rows
 	s.mu.RUnlock()
-	data := pageData{Total: len(index)}
+	data := pageData{Build: version, Total: len(index)}
 	for _, item := range index {
 		if item.Yes {
 			data.Yes++

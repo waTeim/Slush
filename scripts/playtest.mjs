@@ -20,16 +20,22 @@ function match(seed, { idle, steer, spend }) {
   const [me, ...rivals] = game.round.people;
   for (let frame = 0; frame < 9100 && game.screen === 'play'; frame++) {
     if (steer && frame % 3 === 0) steerToPickup();
-    if (spend && !me.armed && me.ultras) {
+    if (spend && !me.armed && (me.ultras || me.shields)) {
       game.press('Space');
       game.release('Space');
+    }
+    if (spend && me.armed && me.shields && !me.dash && !me.air) {
+      game.press('ShiftLeft');
+      game.release('ShiftLeft');
     }
     game.frame(100 + frame * 1000 / 60);
   }
   if (game.screen !== 'end') throw new Error('Round did not finish');
   const { tags, spray, snowfalls, gifts, collected } = game.round;
   return { points: me.points, bestRival: Math.max(...rivals.map(p => p.points)), tags, spray,
-    snowfalls, lamps: me.lampsTaken, gifts: gifts + collected, conversions: (me.ultras + me.ultrasFired) / sim.ULTRAS_PER_LAMP, fired: me.ultrasFired };
+    snowfalls, lamps: me.lampsTaken, gifts: gifts + collected,
+    conversions: (me.ultras + me.ultrasFired) / sim.ULTRAS_PER_LAMP + (me.shields + me.shieldsUsed) / sim.SHIELDS_PER_LAMP,
+    fired: me.ultrasFired, shieldedDashes: me.shieldsUsed };
 }
 
 const inputs = { Idle: { idle: true }, W: {}, 'Route + save': { steer: true }, 'Route + spend': { steer: true, spend: true } };
@@ -44,7 +50,7 @@ for (const [name, input] of Object.entries(inputs)) {
     wins: results.filter(r => r.points > r.bestRival).length,
     points: median('points'), bestRival: median('bestRival'),
     lamps: median('lamps'), gifts: median('gifts'), conversions: median('conversions'), fired: median('fired'),
-    directHits: median('tags'), fragments: median('spray'), showers: median('snowfalls')
+    shieldedDashes: median('shieldedDashes'), directHits: median('tags'), fragments: median('spray'), showers: median('snowfalls')
   };
 }
 console.log(count + ' rounds per input at 1280x720 and 60 fps. Columns after wins are medians.');

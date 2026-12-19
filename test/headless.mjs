@@ -6,7 +6,7 @@ import { compileFunction } from 'node:vm';
 const source = name => readFileSync(new URL('../src/play/' + name + '.js', import.meta.url), 'utf8');
 const startSession = compileFunction(`
   'use strict';
-  const window = {}, Image = class {}, devicePixelRatio = 1;
+  const window = { AudioContext }, Image = class {}, devicePixelRatio = 1;
   let innerWidth = 1280, innerHeight = 720;
   const matchMedia = () => ({ matches: false }), requestAnimationFrame = noop;
   const events = new Map();
@@ -18,14 +18,22 @@ const startSession = compileFunction(`
   drawScene = () => paint('world', arena.width);
   flakes = () => paint('snow', snow.width);
   drawMap = noop;
+  ${source('announcer')}
+  ${source('voice')}
   ${source('game')}
   hud = noop;
-  muted = true;
+  muted = !AudioContext;
 
   return {
     get round() { return g; },
     get screen() { return state; },
     get clock() { return clock; },
+    framing() {
+      const p = g.people[0];
+      camera(g);
+      const crown = pose(p.x, p.y + headY(p) + scaleOf(p), p.z);
+      return { diameter: 2 * radius(p) * cam.k, crown: crown.y };
+    },
     frame: animate,
     begin(seed, held = []) {
       Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -36,21 +44,31 @@ const startSession = compileFunction(`
     press(code, repeat = false) { events.get('keydown')({ code, repeat, preventDefault: noop }); },
     release(code) { events.get('keyup')({ code }); },
     click(id) { document.getElementById(id).onclick(); },
+    tapDash() { document.getElementById('dash').onpointerdown({ preventDefault: noop }); },
+    rightClick() { arena.onpointerdown({ button: 2, pointerType: 'mouse', preventDefault: noop }); },
+    point(x, y) {
+      arena.onpointermove({ pointerType: 'mouse', movementY: 1, clientX: x, clientY: y });
+    },
+    pullStickBack() {
+      stick.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+      stick.setPointerCapture = noop;
+      stick.onpointerdown({ pointerId: 1, clientX: 50, clientY: 96 });
+    },
     resize(width, height) {
       innerWidth = width;
       innerHeight = height;
       events.get('resize')();
     }
   };
-`, ['document', 'Math', 'noop', 'paint']);
+`, ['document', 'Math', 'noop', 'paint', 'AudioContext']);
 
 const noop = () => {};
-export function session(paint = noop) {
+export function session(paint = noop, AudioContext) {
   const elements = new Map();
   const element = () => ({
     addEventListener: noop, getContext: () => ({ setTransform: noop }),
     dataset: {}, classList: { toggle: noop }, firstElementChild: { style: {} },
-    focus: noop, blur: noop
+    focus: noop, blur: noop, setAttribute: noop
   });
   return startSession({
     createElement: element, addEventListener: noop, activeElement: element(), querySelector: element,
@@ -58,5 +76,5 @@ export function session(paint = noop) {
       if (!elements.has(id)) elements.set(id, element());
       return elements.get(id);
     }
-  }, Object.create(Math), noop, paint);
+  }, Object.create(Math), noop, paint, AudioContext);
 }

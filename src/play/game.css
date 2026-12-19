@@ -230,23 +230,23 @@ h1{font-size:8vw}.go,.minor{padding:0 4.3vw}.row{gap:12px}
 @media(min-aspect-ratio:6/5) and (max-aspect-ratio:8/5){#cover img{object-fit:fill}}
 @media(max-aspect-ratio:6/5){#landing{bottom:calc((100% - 54vw)*.14)}}
 /* Keep the inventory, the switch and the next pickup together. */
-#reserve{pointer-events:auto;display:grid;gap:3px;align-content:center;right:calc(var(--edge) + var(--mapw) + 16px);bottom:calc(var(--edge) + 72px);width:108px;height:80px;font:var(--fat);padding:6px 9px;white-space:nowrap;text-shadow:none}
-#rack,#ammo{display:flex;align-items:center;justify-content:space-between}
+#reserve{pointer-events:auto;display:grid;gap:1px;align-content:center;right:calc(var(--edge) + var(--mapw) + 16px);bottom:calc(var(--edge) + 72px);width:108px;height:80px;font:var(--fat);padding:6px 9px;white-space:nowrap;text-shadow:none}
+#rack,#ammo,#shields{display:flex;align-items:center;justify-content:space-between}
 #rack{font-size:.745rem;color:#fff1b5}
 #rack svg{width:14px;height:17px;color:#ffda49}
 #rack b{font-size:.86rem}
 #reserve.full #rack{color:#ffda49}
-#ammo{font-size:1rem;letter-spacing:-.03em;color:#d0e3ff}
-#ultraCount{font-size:1.24rem}
-#reserve.tripleDigits #ammo{font-size:.8rem}
-#reserve.tripleDigits #ultraCount{font-size:.95rem}
-.touch #ultraCount{font-size:1rem}
+#ammo,#shields{font-size:.78rem;color:#d0e3ff}
+#ammo b,#shields b{font-size:.9rem}
+#reserve.tripleDigits :is(#ammo,#shields,#ammo b,#shields b){font-size:.7rem}
 #ultraKey{font:900 .69rem/1.35 Arial,sans-serif;border-radius:3px;background:#395071;color:white}
 #reserve.loaded{box-shadow:0 4px 0 #080c1d9e,inset 0 0 0 2px #ffda49}
-#reserve.loaded #ammo{color:#ffda49}
+#ammo.stocked{color:#ffda49}
+#shields.stocked{color:var(--aqua)}
+#meterDash #dash.protected{background:var(--aqua);color:var(--ink);box-shadow:0 0 14px #4efaffb0,inset 0 0 0 2px #ecffff}
 #reserve.loaded #ultraKey{background:#ffe478;color:var(--ink)}
 #reserve[aria-pressed=true]{background:linear-gradient(155deg,#ffef86,#ffae25);box-shadow:0 0 14px #ffda49b0,inset 0 0 0 2px #fff6d0}
-#reserve[aria-pressed=true] :is(#rack,#rack svg,#ammo){color:var(--ink)}
+#reserve[aria-pressed=true] :is(#rack,#rack svg,#ammo,#shields){color:var(--ink)}
 #reserve[aria-pressed=true] #ultraKey{color:var(--aqua);background:var(--ink)}
 @media(max-width:940px){
  #hud #hint,#hud #news{max-width:calc(100% - 2 * (var(--mapw) + var(--edge) + 134px))}
@@ -261,7 +261,7 @@ h1{font-size:8vw}.go,.minor{padding:0 4.3vw}.row{gap:12px}
  #hud #hint,#hud #news{max-width:82%;bottom:max(32%,225px)}
 }
 .touch #hud #openMap{bottom:auto;top:calc(max(var(--edge),env(safe-area-inset-top)) + 57px);right:16px;width:82px}
-.touch #hud #reserve{right:max(env(safe-area-inset-right),16px);bottom:max(env(safe-area-inset-bottom),20px);width:98px;padding:6px 8px}
+.touch #hud #reserve{right:max(env(safe-area-inset-right),16px);bottom:max(env(safe-area-inset-bottom),20px);width:102px;padding:6px 7px}
 .touch #hud #meterDash{bottom:calc(max(env(safe-area-inset-bottom),20px) + 93px);right:calc(max(env(safe-area-inset-right),16px) + 15px)}
 .touch #hud #hint,.touch #hud #news{max-width:min(65%,calc(100% - 252px));bottom:max(17%,103px)}
 @media(max-width:610px){
@@ -271,8 +271,10 @@ h1{font-size:8vw}.go,.minor{padding:0 4.3vw}.row{gap:12px}
 @media(max-width:410px){
  .touch #stick{left:12px;width:90px;height:90px}
  .touch #stick div{left:21px;top:21px}
- .touch #hud #reserve{right:10px;width:92px;padding:6px}
+ .touch #hud #reserve{right:10px;width:min(28vw,102px);padding:6px}
  .touch #hud .meters{width:min(33%,127px)}
+ .touch #rack{font-size:.7rem}
+ .touch #shields,.touch #ammo{font-size:.74rem}
  .touch #hud .ice{padding:7px 9px}
  .touch #hud #surface{font-size:.66rem;padding:5px 6px}
 }
@@ -284,4 +286,141 @@ h1{font-size:8vw}.go,.minor{padding:0 4.3vw}.row{gap:12px}
  .touch #hud #hint,.touch #hud #news{top:62px;bottom:auto;max-width:54%;font-size:.82rem;padding:5px 9px}
  .touch #hud:has(#hint:not(:empty),#news:not(:empty)) #place{display:none}
  .touch #hud:has(#power:not([hidden]),#siren:not([hidden])) #news{top:auto;bottom:100px}
+}
+
+/* Same order as the giant, from the front row to the back. */
+#hud{--crew-top:calc(max(env(safe-area-inset-top),var(--edge)) + clamp(54px,4.6vw,73px))}
+#crew{left:var(--edge);top:var(--crew-top);padding:6px 8px;background:#081634f5;box-shadow:0 3px #080c1d91,inset 0 0 0 2px #7deafb;border-radius:8px;transform:skew(-6deg);text-align:center;white-space:nowrap}
+#crewTitle{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.86rem}
+#splitCount{font:900 .68rem/1.25 Arial,sans-serif;color:#ffe67b}
+#votes{display:flex;gap:3px;margin:4px 0}
+#votes b{flex:1;min-width:28px;font:900 1.5rem/1.15 Arial,sans-serif;background:#172d50;color:var(--head);border-bottom:3px solid var(--head);border-radius:3px}
+#votes b:first-child{background:var(--head);color:var(--ink);text-shadow:none}
+#ballMeter{position:relative;overflow:hidden;border-radius:3px;padding:3px;background:#020b22;font:900 .75rem/1 Arial,sans-serif;color:white}
+#ballFill{position:absolute;inset:0;background:#235791;transform-origin:left}
+#ballLabel{position:relative}
+#crew.charging #ballFill{background:#00736b}
+#crew.charging #ballLabel{color:#cffff5}
+#meterDash.leap #dashKey{display:inline-block;background:#ffda55}
+.touch #meterDash.leap #dashKey{position:absolute;bottom:-9px;left:50%;translate:-50% 0}
+
+/* A compact attack title below the skater. Score credits stay visible
+   independently, including after the original shooters have split. */
+#moveCall{left:50%;translate:-50% 0;top:77%;text-align:center;transform:skew(-10deg) rotate(-3deg);color:var(--ink);text-shadow:none;white-space:nowrap;filter:drop-shadow(0 3px 0 #07112b)}
+#moveCall strong{display:block;background:linear-gradient(172deg,#fff 0%,var(--accent) 55%);clip-path:polygon(0 12%,100% 0,94% 28%,100% 28%,94% 89%,0 100%,6% 72%,1% 72%,7% 24%);padding:.18em .92em .25em 1.15em;font:1000 clamp(1.4rem,4.2vh,2.65rem)/1.2 "Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;-webkit-text-stroke:.025em}
+#moveCall span{display:inline-block;vertical-align:top;margin-top:-.35em;background:#0b1633;padding:4px 14px 3px;letter-spacing:.07em;text-transform:uppercase;font-size:clamp(.8rem,1.75vh,1.08rem);color:white;border-bottom:3px solid var(--accent)}
+#specialScores{left:var(--edge);top:calc(var(--crew-top) + 35px);display:grid;gap:6px;justify-items:start;transform:skew(-9deg)}
+#crew:not([hidden])~#specialScores{top:calc(var(--crew-top) + 98px)}
+#specialScores div{font-size:clamp(.87rem,1.4vw,1.18rem);color:var(--ink);background:var(--accent);text-shadow:none;box-shadow:0 3px 0 var(--ink);padding:5px 12px 5px 9px;border-left:5px solid white;border-radius:2px}
+#leapScore{--accent:#53f9ff}
+#giantScore{--accent:#ffad54}
+@media(prefers-reduced-motion:no-preference){
+ #moveCall,#specialScores div{animation:strike .17s ease-out}
+ @keyframes strike{from{scale:1.18;opacity:.38}to{scale:1;opacity:1}}
+}
+@media(max-width:800px),(max-height:540px){
+ #hud{--crew-top:calc(max(env(safe-area-inset-top),var(--edge)) + 46px)}
+ #crew{padding:4px 6px}
+ #crewTitle{font-size:.74rem;gap:7px}
+ #splitCount{font-size:.62rem}
+ #votes{gap:2px;margin:2px 0}
+ #votes b{min-width:22px;font-size:1.21rem}
+ #ballMeter{font-size:.68rem}
+ #crew:not([hidden])~#specialScores{top:calc(var(--crew-top) + 76px)}
+ #specialScores div{padding:4px 7px;font-size:.77rem}
+ #hud:has(#crew:not([hidden])) #place{display:none}
+ #moveCall strong{font-size:1.24rem}
+ #moveCall span{font-size:.72rem}
+}
+@media(max-width:610px) and (orientation:portrait){
+ #moveCall{top:auto;bottom:max(17%,110px)}
+ #moveCall strong{font-size:1.18rem}
+ #hud:has(#crew:not([hidden]),#crown:not([hidden])) #power{top:calc(var(--crew-top) + 76px);left:auto;right:var(--edge);translate:0;min-width:0;padding:6px 8px 8px}
+ #hud:has(#crew:not([hidden]),#crown:not([hidden])) #powerTip{display:none}
+ #hud:has(#crew:not([hidden]),#crown:not([hidden])) #powerName{font-size:.81rem}
+ #hud:has(#crew:not([hidden])) #siren{top:auto;bottom:4%}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #moveCall{top:auto;bottom:3%}
+ #moveCall strong{font-size:1.08rem}
+ #hud:has(#moveCall:not([hidden])) #siren.compact{top:60px;bottom:auto}
+}
+/* In landscape the touch meter normally occupies the callout's slot.
+   Keep it beside the stick so the title never covers the power timer. */
+@media(orientation:landscape) and (min-width:640px){
+ .touch #hud .meters{left:calc(var(--edge) + 121px);translate:0;bottom:15px;width:clamp(125px,19vw,180px)}
+ .touch #hud #surface{font-size:.75rem}
+ .touch #hud #moveCall{top:auto;bottom:4%}
+}
+@media(orientation:landscape) and (max-width:639px){
+ .touch #hud #moveCall{top:28%;bottom:auto}
+}
+@media(max-width:740px) and (orientation:portrait){
+ .touch #hud #moveCall{top:auto;bottom:max(17%,104px)}
+}
+#hud:has(#moveCall:not([hidden])) #siren{top:var(--crew-top);bottom:auto}
+#hud:has(#moveCall:not([hidden])) #siren small{display:none}
+#hud:has(#moveCall:not([hidden]),#crew:not([hidden])):has(#power:not([hidden])) #siren{top:calc(var(--crew-top) + 72px)}
+@media(max-width:610px) and (orientation:portrait){
+ .touch #hud:has(#crew:not([hidden])) #siren,.touch #hud:has(#moveCall:not([hidden])) #siren{left:auto;right:var(--edge);translate:0;top:calc(var(--crew-top) + 115px);bottom:auto}
+ .touch #hud #siren span{font-size:.88rem}
+}
+
+/* Sound check in How to play and Pause. */
+#voiceControls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;margin:10px 0;background:#07132c;border-radius:8px;border:1px solid #4b6893;font:700 .9rem/1.2 Arial,sans-serif}
+#voiceControls label{margin-right:auto;color:#ddf4ff}
+#voiceMode,#voiceTest{border:1px solid #63809d;border-radius:6px;padding:6px 9px;min-height:35px;color:white;background:#152e54;font:inherit;cursor:pointer}
+#voiceTest{border-color:var(--aqua);color:var(--aqua)}
+#voiceTest:hover,#voiceTest:focus-visible{background:var(--aqua);color:var(--ink)}
+@media(max-width:420px){#voiceControls label{width:100%}#voiceMode,#voiceTest{flex:1}}
+#voiceStatus{flex-basis:100%;font-size:.84rem;color:var(--aqua);text-align:center}
+
+/* A deliberate, separate action. Keep the crown clear of Ultra and Dash. */
+#kingScore{--accent:#ffe060}
+#crown{left:var(--edge);bottom:calc(max(var(--edge),env(safe-area-inset-bottom)) + 99px);display:grid;grid-template-columns:33px auto;align-items:center;gap:2px 8px;width:205px;min-height:54px;padding:9px 10px;transform:var(--slant);border:2px solid #917db8;border-radius:8px;background:linear-gradient(130deg,#301951f7,#0c1535f7);color:#ffde73;box-shadow:0 4px 0 #080c1dbb;font:var(--fat);text-transform:uppercase;text-align:left;overflow:hidden}
+#crown svg{grid-row:span 2;width:100%;height:auto;fill:currentColor;stroke:#ffedaa;stroke-width:2.5;transform:skew(10deg)}
+#crown strong{font:italic 900 .82rem/1.05 Arial,sans-serif;letter-spacing:-.025em}
+#crown small{color:#e6eaff;font:800 .74rem/1.12 Arial,sans-serif;text-transform:none}
+#crown:enabled{pointer-events:auto;cursor:pointer;color:var(--ink);background:linear-gradient(167deg,#fff8bc,#ffdd44 59%,#ff9519);box-shadow:0 4px #8a3612,0 0 18px #ffd53eaa;border-color:#fff8bd}
+#crown:enabled small{color:#571044;text-transform:uppercase;font-style:italic;font-size:.89rem}
+#crown:enabled svg{stroke:#59163f}
+#crown:disabled{cursor:default}
+#crown.reigning{border-color:gold;background:linear-gradient(120deg,#632999,#171740)}
+#kingTime{display:none;position:absolute;bottom:0;left:0;right:0;height:4px;transform-origin:left;background:#ffe065}
+#crown.reigning #kingTime{display:block}
+.touch #crown{bottom:138px}
+@media(max-width:800px),(max-height:540px){
+ #crown{width:174px;min-height:46px;grid-template-columns:25px auto;gap:3px 6px;padding:6px 8px}
+ #crown strong{font-size:.69rem}
+ #crown:enabled small{font-size:.77rem}
+ #crown small{font-size:.69rem}
+}
+@media(max-width:610px) and (orientation:portrait){
+ #hud #crown{top:calc(var(--crew-top) + 77px);bottom:auto;left:12px;width:169px}
+ #hud:has(#crown:not([hidden])) #specialScores{top:calc(var(--crew-top) + 135px)}
+}
+/* Keep the top of the giant clear for the crown while the storm lasts. */
+#hud:has(#crown.reigning) #place{display:none}
+@media(min-width:611px), (orientation:landscape){
+ #hud:has(#crown.reigning) #power{left:auto;right:var(--edge);translate:0}
+ .touch #hud:has(#crown.reigning) #power{right:calc(var(--edge) + 98px);min-width:0;padding:5px 8px 8px}
+ .touch #hud:has(#crown.reigning) #powerName{font-size:.8rem}
+ .touch #hud:has(#crown.reigning) #powerTip{display:none}
+}
+@media(max-width:365px) and (orientation:portrait){
+ #hud:has(#crown:not([hidden])) #power div:first-child{display:grid;gap:1px;text-align:center}
+ #hud:has(#crown:not([hidden])) #powerName{font-size:.75rem}
+ .touch #hud:has(#crown:not([hidden])) #siren{top:calc(var(--crew-top) + 133px)}
+ .touch #hud:has(#crown:not([hidden])) #moveCall{bottom:115px;left:calc(50% - 25px)}
+}
+@media(max-height:470px) and (orientation:landscape){
+ .touch #hud #crown{bottom:131px}
+ #hud:has(#crown:not([hidden])) #specialScores{left:auto;right:var(--edge);top:calc(var(--crew-top) + 45px);justify-items:end;gap:4px}
+ .touch #hud:has(#crown:not([hidden])) #specialScores{top:calc(var(--crew-top) + 96px)}
+ #hud:has(#crown:not([hidden])) #specialScores div{font-size:.71rem;padding:3px 6px}
+}
+@media(max-width:740px) and (min-width:640px) and (orientation:landscape){
+ .touch #hud:has(#crown:not([hidden])) #moveCall{left:calc(50% + 24px)}
+ .touch #hud:has(#crown:not([hidden])) #moveCall strong{font-size:.9rem}
+ .touch #hud:has(#crown:not([hidden])) #moveCall span{font-size:.65rem}
 }

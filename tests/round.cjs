@@ -45,12 +45,17 @@ for(const power of [null,'turbo','thunder']){
  if(power){g.pickups.push({x:me.x,z:me.z,age:0,power});tick(g,1)}
  let shots=0;
  for(let i=0;i<180;i++){if(throwAt(g,me,{x:0,z:-16},true))shots++;tick(g,1)}
- assert.equal(shots,power==='turbo'?12:6);
+ assert.equal(shots,power==='turbo'?18:10);
  tick(g,360);assert.equal(me.power,null)
 }
 g=newRound();me=g.people[0];me.power='thunder';me.active=6;
 for(let i=1;i<3;i++){g.people[i].x=(i-1)*2;g.people[i].z=-6}
 throwAt(g,me,g.people[1]);for(let i=0;i<18;i++)updateBalls(g,1/90);assert.equal(me.points,2);
+// A ramp on a ridge can already clear 20 m above sea level. Allow a
+// midair shockwave too, checking the predicted apex rather than just y.
+const rise=speed=>speed**2/(2*17);
+const maxRampSpeed=8.35+4+3.4;
+const maxApex=15+rise(maxRampSpeed)+rise(8.5);
 for(let j=0;j<6;j++){
  const free=j>=4;
  g=newRound(undefined,undefined,free);me=g.people[0];
@@ -61,7 +66,12 @@ for(let j=0;j<6;j++){
   for(const p of g.people){
    assert(Math.abs(p.x)<=BOUND_X&&Math.abs(p.z)<=BOUND_Z);
    assert(p.mass>=0&&p.mass<=5&&level(p)<=5);
-   assert(p.y>=elevation(p.x,p.z)-1e-6&&p.y<20&&Number.isFinite(p.speed)&&Number.isFinite(p.heading))
+   const floor=elevation(p.x,p.z);
+   assert(Number.isFinite(p.speed)&&Number.isFinite(p.heading));
+   if(p.air){
+    assert(p.y>=floor-1e-6&&p.vy<=maxRampSpeed);
+    assert(p.y+rise(Math.max(0,p.vy))<=maxApex)
+   }else assert.equal(p.y,floor)
   }
   assert(g.balls.length<300&&g.tracks.length<400&&g.pickups.length<=2)
  }

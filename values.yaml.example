@@ -12,7 +12,7 @@
 # resource names from these values and the chart defaults.
 
 # Image and registry
-# The default image is slush:6.0-beta.1. An empty tag follows Chart.yaml's
+# The default image is slush:6.0-beta.2. An empty tag follows Chart.yaml's
 # appVersion. For a private registry, use a repository such as
 # registry.example.com/games/slush and quote the tag, e.g. "6.0-beta.2".
 # A complete reference wins over repository and tag. With this file selected,

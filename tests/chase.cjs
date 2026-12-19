@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {newRound,step,follow,steer,CRUISE,delta,BOUND_X,BOUND_Z,clearance,elevation}=require('../src/play/physics.js');
+const {newRound,step,follow,steer,CRUISE,REVERSE_SPEED,delta,BOUND_X,BOUND_Z,clearance,elevation}=require('../src/play/physics.js');
 const dt=1/90;
 assert.equal(BOUND_X*BOUND_Z/(72*60),2.25);
 function stop(mass,ice=false,brake=false){
@@ -19,6 +19,56 @@ assert(heavy.t>3.2&&heavy.dist>26&&heavy.dist<27);
 assert(stop(5,true).dist>heavy.dist*3);
 assert(stop(5,false,true).dist<heavy.dist*.3);
 assert(stop(.24,true,true).dist<light.dist);
+// Both gear changes pass through a full stop. The same mass and ice
+// limits apply when turning in reverse, with the rear moving toward input.
+function reverse(mass,ice){
+ const p=newRound().people[0];
+ Object.assign(p,{speed:CRUISE,mass,x:ice?24:0,z:0});
+ let steps=0;
+ while(p.speed>0&&steps++<200){
+  steer(p,dt,0,0,true,0);
+  assert(!p.reversing&&p.vz>=0)
+ }
+ assert.equal(p.speed,0);
+ for(let i=0;i<90;i++)steer(p,dt,0,0,true,0);
+ assert.equal(p.vz,-REVERSE_SPEED);assert.equal(p.heading,0);
+ steer(p,dt,0,0,true,1);
+ assert(p.vx>0&&p.vz<0);
+ const arc=Math.abs(p.heading);
+ for(let i=0;i<90&&p.speed>0;i++){
+  steer(p,dt,0,1,false,0);
+  assert(p.reversing&&p.vz<=0)
+ }
+ assert.equal(p.speed,0);
+ steer(p,dt,0,1,false,0);assert(!p.reversing&&p.vz>0);
+ return {arc,steps}
+}
+const backLight=reverse(.24,false),backHeavy=reverse(5,false),backIce=reverse(5,true);
+assert(backLight.arc>backHeavy.arc&&backHeavy.arc>backIce.arc);
+assert(backLight.steps<backHeavy.steps&&backHeavy.steps<backIce.steps);
+{
+ const g=newRound(),p=g.people[0];
+ g.people.length=1;g.world=[];g.stars=[];g.next=Infinity;
+ p.z=-BOUND_Z+1.5;
+ for(let i=0;i<90;i++)step(g,dt,{x:0,z:0,brake:true,turn:0});
+ assert(p.z>-BOUND_Z&&p.z<-BOUND_Z+1.5);
+ assert.equal(p.heading,0);assert.equal(g.yaw,0);
+}
+// Back over a missed present. A locked building behind it should still
+// cost a level on impact, even though reversing stops at the wall.
+{
+ const g=newRound(),p=g.people[0];
+ g.people.length=1;g.stars=[];g.next=Infinity;
+ p.mass=1;p.lamps=1;
+ const gift={k:9,x:p.x,z:p.z-5,r:.82,down:0};
+ const tower={k:2,x:p.x,z:p.z-13,r:2.56,need:5,down:0};
+ g.world=[gift,tower];
+ for(let i=0;i<200&&!p.crash;i++)step(g,dt,{x:0,z:0,brake:true,turn:0});
+ assert.equal(g.gifts,1);assert(p.ultras>0&&p.crash>0);
+ assert.equal(tower.down,0);assert.equal(p.speed,0);
+ assert.equal(p.heading,0);assert.equal(g.yaw,0);
+ assert(p.mass<2)
+}
 const arcs=[];
 for(let mass=0;mass<=5;mass++){
  const p=newRound().people[0];Object.assign(p,{mass,speed:CRUISE,x:0,z:0});

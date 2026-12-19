@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#091533">
-<title>SLUSH.EXE v6 — Winter Wonderland Mayhem</title>
+<title>SLUSH.EXE · V6 Beta 2 — Winter Wonderland Mayhem</title>
 
 <link rel="stylesheet" href="src/play/game.css">
 </head>
@@ -27,7 +27,7 @@
   <button class="square" id="break" aria-label="Pause round" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
  </div>
  <section id="landing" aria-label="Start a round">
-  <div class="kicker"><i></i> V6 <b> / </b> ALPINE DRIFT</div>
+  <div class="kicker"><i></i> V6 BETA 2 <b> / </b> ALPINE DRIFT</div>
   <h1>Get big. Lose control.<br>Wreck the village.</h1>
   <div class="row">
    <button class="go" id="start"><span><svg><use href="#pad"/></svg> Play 2:30</span></button>
@@ -38,6 +38,15 @@
  <div id="hud">
   <div class="board"><span class="chip" id="status">1ST</span><span id="points">0</span><small>PTS</small></div>
   <div id="leader"></div>
+  <div id="crew" hidden>
+   <div id="crewTitle"><strong id="crewName"></strong> <small id="splitCount"></small></div>
+   <div id="votes"></div>
+   <div id="ballMeter"><i id="ballFill"></i><strong id="ballLabel">HOLD A DIRECTION</strong></div>
+  </div>
+  <div id="moveCall" hidden><strong lang="ja" id="callJP"></strong><span id="callEN"></span></div>
+  <div id="specialScores" aria-live="polite">
+   <div id="leapScore" hidden></div><div id="giantScore" hidden></div><div id="kingScore" hidden></div>
+  </div>
   <button id="openMap" aria-label="Open village map" title="Open map (Tab)"><canvas width="324" height="270" id="mini"></canvas><span id="found">★ 0 / 5</span></button>
   <div id="timer">2:30</div><div id="place"></div>
   <div id="siren" hidden><span>Sleigh run!</span> <small>Dodge coal · Grab gifts</small></div>
@@ -47,12 +56,17 @@
    <div><strong id="powerName"></strong><b id="powerTime"></b></div>
    <span id="powerTip"></span><div id="duration"></div>
   </div>
+  <button id="crown" type="button" hidden disabled aria-keyshortcuts="K" title="King of Christmas (K) · Spend all lamps, shots and shields">
+   <svg aria-hidden="true" viewBox="0 0 38 34"><path d="M5 25 2 8l10 7 7-12 7 12 10-7-3 17Z M6 30h26"/><path d="m19 14 3 4-3 4-3-4Z" fill="#ff3259" stroke="none"/></svg>
+   <strong>King of Christmas</strong><small id="kingStatus"></small><i id="kingTime"></i>
+  </button>
   <div id="meterDash"><button id="dash" title="Dash (Shift)" aria-label="Dash"><svg><use href="#bolt"/></svg><span id="ready"></span></button><small id="dashKey">DASH</small></div>
   <div id="stick"><div></div></div>
-  <button id="reserve" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="Fill the lamps, then collect a gift. Switch Ultra on or off with Space or a tap.">
+  <button id="reserve" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="Ultra (Space) • Blue gifts give dash shields. Other gifts give Blizzard shots. Fill the lamps first.">
    <span id="rack"><svg aria-hidden="true" viewBox="0 0 18 22"><path d="M9 1v2M2 7l7-4 7 4H2Zm2 0 2 9h6l2-9M9 16v5M6 21h6"/></svg>LAMPS <b id="lampCount">0/1</b></span>
-   <span id="ammo">ULTRA <b id="ultraCount">×0</b></span>
-   <span id="ultraKey">FIND A LAMP</span>
+   <span id="ammo">SHOTS <b id="ultraCount">×0</b></span>
+   <span id="shields">SHIELDS <b id="shieldCount">×0</b></span>
+   <span id="ultraKey">ULTRA · OFF</span>
   </button>
   <div id="fps"></div><div id="news"></div>
  </div>
@@ -60,6 +74,12 @@
   <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
    <div class="kicker" id="above"></div>
    <h2 id="dialogTitle"></h2>
+   <div id="voiceControls" hidden>
+    <label for="voiceMode">Japanese voice</label>
+    <select id="voiceMode"><option value="announcer">Announcer</option><option value="device">Device</option><option value="arcade">Arcade</option></select>
+    <button id="voiceTest" type="button">Test voice</button>
+    <span id="voiceStatus" role="status" hidden></span>
+   </div>
    <div id="description"></div>
    <div class="row"><button class="go" id="continue"><span>Resume</span></button><button class="minor" id="home"><span>Title screen</span></button></div>
   </section>
@@ -71,6 +91,8 @@
 <script src="src/play/physics.js"></script>
 <script src="src/play/render.js"></script>
 <script src="src/play/valley.js"></script>
+<script src="src/play/announcer.js"></script>
+<script src="src/play/voice.js"></script>
 <script src="src/play/game.js"></script>
 </body>
 </html>

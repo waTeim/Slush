@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#091533">
-<title>SLUSH.EXE · V6 Beta · Alpine Drift</title>
+<title>SLUSH.EXE · V6 Beta 2 · Alpine Drift</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="description" content="Roll through a Christmas village, launch off snowy ridges and bury six rivals in snowballs. Steer, collect lamps and turn gifts into Blizzard shots.">
-<meta property="og:title" content="SLUSH.EXE · Alpine Drift Beta">
+<meta name="description" content="Roll through a Christmas village, launch off snowy ridges and bury six rivals in snowballs. Steer, collect lamps and turn gifts into Blizzard shots and dash shields.">
+<meta property="og:title" content="SLUSH.EXE · Alpine Drift · V6 Beta 2">
 <meta property="og:description" content="Get big. Lose control. Wreck the village. A 2½-minute snowball free-for-all for your browser.">
 <meta property="og:type" content="website">
 <meta name="delivery" content="online">
 <link rel="icon" href="/play/favicon.svg">
 <meta property="og:image" content="/play/cover.png">
 <link rel="preload" as="image" href="/play/village.png">
-<link rel="stylesheet" href="/play/game.css">
-<link rel="stylesheet" href="/play/beta.css">
+<link rel="stylesheet" href="/play/game.css?v=6.0-beta.2">
+<link rel="stylesheet" href="/play/beta.css?v=6.0-beta.2">
 </head>
 <body>
 <svg class="iconDefs" xmlns="http://www.w3.org/2000/svg">
@@ -36,7 +36,7 @@
   <button class="square" id="break" aria-label="Pause round" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
  </div>
  <section id="landing" aria-label="Start a round">
-  <div class="kicker"><i></i> V6 BETA <b> / </b> ALPINE DRIFT</div>
+  <div class="kicker"><i></i> V6 BETA 2 <b> / </b> ALPINE DRIFT</div>
   <h1>Get big. Lose control.<br>Wreck the village.</h1>
   <div class="row">
    <button class="go" id="start"><span><svg><use href="#pad"/></svg> Play 2:30</span></button>
@@ -51,6 +51,15 @@
  <div id="hud">
   <div class="board"><span class="chip" id="status">1ST</span><span id="points">0</span><small>PTS</small></div>
   <div id="leader"></div>
+  <div id="crew" hidden>
+   <div id="crewTitle"><strong id="crewName"></strong> <small id="splitCount"></small></div>
+   <div id="votes"></div>
+   <div id="ballMeter"><i id="ballFill"></i><strong id="ballLabel">HOLD A DIRECTION</strong></div>
+  </div>
+  <div id="moveCall" hidden><strong lang="ja" id="callJP"></strong><span id="callEN"></span></div>
+  <div id="specialScores" aria-live="polite">
+   <div id="leapScore" hidden></div><div id="giantScore" hidden></div><div id="kingScore" hidden></div>
+  </div>
   <button id="openMap" aria-label="Open village map" title="Open map (Tab)"><canvas width="324" height="270" id="mini"></canvas><span id="found">★ 0 / 5</span></button>
   <div id="timer">2:30</div><div id="place"></div>
   <div id="siren" hidden><span>Sleigh run!</span> <small>Dodge coal · Grab gifts</small></div>
@@ -60,12 +69,17 @@
    <div><strong id="powerName"></strong><b id="powerTime"></b></div>
    <span id="powerTip"></span><div id="duration"></div>
   </div>
+  <button id="crown" type="button" hidden disabled aria-keyshortcuts="K" title="King of Christmas (K) · Spend all lamps, shots and shields">
+   <svg aria-hidden="true" viewBox="0 0 38 34"><path d="M5 25 2 8l10 7 7-12 7 12 10-7-3 17Z M6 30h26"/><path d="m19 14 3 4-3 4-3-4Z" fill="#ff3259" stroke="none"/></svg>
+   <strong>King of Christmas</strong><small id="kingStatus"></small><i id="kingTime"></i>
+  </button>
   <div id="meterDash"><button id="dash" title="Dash (Shift)" aria-label="Dash"><svg><use href="#bolt"/></svg><span id="ready"></span></button><small id="dashKey">DASH</small></div>
   <div id="stick"><div></div></div>
-  <button id="reserve" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="Fill the lamps, then collect a gift. Switch Ultra on or off with Space or a tap.">
+  <button id="reserve" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="Ultra (Space) • Blue gifts give dash shields. Other gifts give Blizzard shots. Fill the lamps first.">
    <span id="rack"><svg aria-hidden="true" viewBox="0 0 18 22"><path d="M9 1v2M2 7l7-4 7 4H2Zm2 0 2 9h6l2-9M9 16v5M6 21h6"/></svg>LAMPS <b id="lampCount">0/1</b></span>
-   <span id="ammo">ULTRA <b id="ultraCount">×0</b></span>
-   <span id="ultraKey">FIND A LAMP</span>
+   <span id="ammo">SHOTS <b id="ultraCount">×0</b></span>
+   <span id="shields">SHIELDS <b id="shieldCount">×0</b></span>
+   <span id="ultraKey">ULTRA · OFF</span>
   </button>
   <div id="fps"></div><div id="news"></div>
  </div>
@@ -75,6 +89,12 @@
    <h2 id="dialogTitle"></h2>
    <button type="button" class="feedbackLink" data-feedback id="panelFeedback">Give feedback</button>
    <p class="betaIntro">Outscore six rivals in 2½ minutes or explore in Free roam.</p>
+   <div id="voiceControls" hidden>
+    <label for="voiceMode">Japanese voice</label>
+    <select id="voiceMode"><option value="announcer">Announcer</option><option value="device">Device</option><option value="arcade">Arcade</option></select>
+    <button id="voiceTest" type="button">Test voice</button>
+    <span id="voiceStatus" role="status" hidden></span>
+   </div>
    <div id="description"></div>
    <div class="row"><button class="go" id="continue"><span>Resume</span></button><button class="minor" id="home"><span>Title screen</span></button></div>
   </section>
@@ -82,7 +102,7 @@
  <dialog id="feedback" aria-labelledby="fbTitle">
   <form id="report">
    <button class="fbClose" type="button" aria-label="Close feedback">×</button>
-   <div class="kicker"><i></i> V6 BETA <b>/</b> <span class="context">Alpine Drift</span></div>
+   <div class="kicker"><i></i> V6 BETA 2 <b>/</b> <span class="context">Alpine Drift</span></div>
    <h2 id="fbTitle">How was the ride?</h2>
    <fieldset>
     <legend>Would you play again?</legend>
@@ -109,7 +129,7 @@
    <textarea id="fbText" readonly hidden aria-label="Select this feedback to copy"></textarea>
   </form>
   <section id="fbThanks" hidden>
-   <div class="kicker"><i></i> SLUSH.EXE <b>/</b> V6 BETA</div>
+   <div class="kicker"><i></i> SLUSH.EXE <b>/</b> V6 BETA 2</div>
    <h2 tabindex="-1">Thanks for playing!</h2>
    <p></p>
    <button class="go" type="button" id="fbBack"><span>Back to game</span></button>
@@ -119,10 +139,12 @@
 </main>
 <img hidden id="marketAsset" alt="" src="/play/market.png">
 <img hidden id="villageAsset" alt="" src="/play/village.png">
-<script src="/play/physics.js?v=6"></script>
-<script src="/play/render.js?v=6"></script>
-<script src="/play/valley.js?v=6"></script>
-<script src="/play/game.js?v=6"></script>
-<script src="/play/beta.js"></script>
+<script src="/play/physics.js?v=6.0-beta.2"></script>
+<script src="/play/render.js?v=6.0-beta.2"></script>
+<script src="/play/valley.js?v=6.0-beta.2"></script>
+<script src="/play/announcer.js?v=6.0-beta.2"></script>
+<script src="/play/voice.js?v=6.0-beta.2"></script>
+<script src="/play/game.js?v=6.0-beta.2"></script>
+<script src="/play/beta.js?v=6.0-beta.2"></script>
 </body>
 </html>
