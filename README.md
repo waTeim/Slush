@@ -1,6 +1,10 @@
-# SLUSH.EXE · Alpine Drift · V6 Beta 2
+# SLUSH.EXE · Alpine Drift · V6 Beta 3
 
 Play a 150-second round against six computer rivals or choose Free roam. The browser runs the simulation and mixes the bundled Japanese voice clips with synthesized sound effects. A single Go process serves the game, accepts feedback and shows the inbox on a separate loopback listener. All game assets are included. The self-hosted instance has its own feedback history and runs independently of the original beta.
+
+**New in Beta 3**
+
+On phones, **Auto** chooses Swipe for an upright or downward-facing screen and Tilt for a flatter grip. You can also pick Swipe, Tilt or Stick before play or in Pause.
 
 **New in Beta 2**
 
@@ -28,6 +32,8 @@ Refresh the page after an edit under `src/`. Restart `make dev` after changing G
 | `src/index.html` | Start screen, HUD, pause menu and feedback form |
 | `src/play/physics.js` | Steering, terrain, camera tracking, rivals, jump physics and scoring. Start with `CRUISE`, `BASE_DELAY` and `TURBO_DELAY` |
 | `src/play/game.js` | Controls, audio, HUD updates and game loop |
+| `src/play/tilt.js` | Motion permission, grip detection, calibration and tilt filtering |
+| `src/play/swipe.js` | Swipe gestures, cruising, braking and reverse |
 | `src/play/render.js` and `valley.js` | Perspective, scenery, characters, effects and sky |
 | `src/play/game.css` and `beta.css` | Layout and styling |
 | `src/play/voice.js` | Call timing, playback and alternate voices |
@@ -77,9 +83,22 @@ The 14 clips use [HTS Voice Mei](https://www.mmdagent.jp/) from the MMDAgent Pro
 | Blizzard | 吹雪乱舞 | Fubuki ranbu |
 | Dash Shield | 氷の鎧 | Kōri no yoroi |
 
+## Mobile steering
+
+Choose a control on the title screen or in **Pause**. **Swipe** and **Stick** work at any angle without asking for motion access.
+
+**Camera distance** works with every steering mode. Pinch two fingers together on the playfield to pull the camera back, or spread them apart to bring it closer. Lift both fingers to finish. The setting lasts across rounds until you reload. The camera still makes room for giant crews and jumps.
+
+- **Auto** is the default on supported touchscreens. Hold your phone comfortably and tap **Play** or **Free roam**. Allow motion access if prompted. The clock waits for calibration. Starting at 65° from flat, screen facing up, Auto picks Swipe. This includes holding the phone upright or above you in bed. A flatter grip selects Tilt. Auto checks again on Resume or when Tilt recalibrates. Steering and braking never change modes on their own.
+- **Swipe** anywhere on the playfield with either thumb. Flick up once to cruise. Swipe left or right for a short turn, or hold the drag to keep turning. Tap the playfield to coast. Swipe down to brake to a stop or hold down to reverse. The lower-left indicator shows the current action. You can still tap Dash, Ultra or the crown with your other thumb.
+- **Tilt** learns your grip in portrait or landscape. Tip the top edge down to accelerate or dip either side to turn. Return to neutral to coast or tilt back to brake and hold to reverse. Tap **Recenter** to set a new neutral grip. Slush also centers on rotation and Resume.
+- **Stick** lets you drag to steer and pull back to brake or reverse. Slush switches to Stick if permission is denied or motion readings fail.
+
+Motion controls use `DeviceOrientationEvent` locally over HTTPS. Slush stops listening when it selects Swipe or leaves play. Tilt has a 3° dead zone, reaches full turn at 25° and uses 65 ms smoothing. Weight, ice and crew steering still apply to all controls.
+
 ## Lamps, gifts and Ultras
 
-All seven skaters automatically aim at nearby rivals, then at scenery when no rival is in range. Steer with the mouse, WASD, arrow keys or the touch stick. Hold **S**, **↓**, pull the stick back or point below your skater to brake. Keep holding to reverse at up to 5.5 m/s. The camera stays facing forward. Weight and ice still affect turning and stopping. The ring on the map follows your next pickup. Use Tab or tap the map for a larger view.
+All seven skaters automatically aim at nearby rivals, then at scenery when no rival is in range. Steer with the mouse, WASD, arrow keys, swipes, tilt or the touch stick. Hold **S**, **↓**, pull the stick back or point below your skater to brake. Keep holding to reverse at up to 5.5 m/s. The camera stays facing forward. Weight and ice still affect turning and stopping. The ring on the map follows your next pickup. Use Tab or tap the map for a larger view.
 
 - Fill your lamp rack, then collect a street or sleigh gift. The rack holds one lamp at levels 1–2, two at levels 3–4 and three at level 5.
 - **Blue gifts** with double chevrons give six seconds of Overdrive for extra speed and faster throws. With full lamps they also trade one lamp for **three dash shields**. Other gifts trade one lamp for **15 Blizzard shots** with a full rack. The game checks the rack before gift growth. Stored shots and shields survive crashes, coal and the end of Overdrive.
@@ -96,11 +115,11 @@ The benchmark runs the game loop at a simulated 60 fps and 1280 × 720 with pain
 
 ## Build the container locally
 
-From the repository root, run `make image` or `make build`. Docker Buildx builds once and loads both the configured tag and `latest` locally. The defaults are `slush:6.0-beta.2` and `slush:latest` for Linux AMD64. The Docker build needs access to the Go base image. It runs independently of your Kubernetes cluster and local Go installation. For a native Apple Silicon build, use `make build PLATFORM=linux/arm64`. The separate `make push` target builds once and publishes both tags to the same repository.
+From the repository root, run `make image` or `make build`. Docker Buildx builds once and loads both the configured tag and `latest` locally. The defaults are `slush:6.0-beta.3` and `slush:latest` for Linux AMD64. The Docker build needs access to the Go base image. It runs independently of your Kubernetes cluster and local Go installation. For a native Apple Silicon build, use `make build PLATFORM=linux/arm64`. The separate `make push` target builds once and publishes both tags to the same repository.
 
 ```sh
 make build
-docker run --rm -p 127.0.0.1:5154:5154 -v slush-feedback:/data slush:6.0-beta.2
+docker run --rm -p 127.0.0.1:5154:5154 -v slush-feedback:/data slush:6.0-beta.3
 ```
 
 Open [the game](http://127.0.0.1:5154/). Check [readiness](http://127.0.0.1:5154/readyz) to confirm that the process can write to the feedback volume. The inbox stays on the container's loopback interface.

@@ -109,6 +109,7 @@ function makeTerrainGPU(canvas){
  shader(gl.VERTEX_SHADER,`#version 300 es
  in vec4 point;
  uniform vec4 view, screen, projection;
+ uniform float farDepth;
  uniform vec2 span;
  out vec2 uv;
  out float shade;
@@ -121,7 +122,9 @@ function makeTerrainGPU(canvas){
    float height=along<0.?min(point.z,projection.w-along*.285):point.z;
    vec2 pixel=screen.zw*depth+projection.x*vec2(across,projection.z-height);
    vec2 clip=pixel/screen.xy*2.0-depth;
-   gl_Position=vec4(clip.x,-clip.y,1.017*depth-2.017,depth);
+   // Map depths from 1 m to the moving far plane onto [-w, w].
+   float clipZ=depth-2.0*(farDepth-depth)/(farDepth-1.0);
+   gl_Position=vec4(clip.x,-clip.y,clipZ,depth);
    uv=vec2(.5)+point.xy/span*vec2(1.,-1.);
    shade=point.w;
    distanceFromPlayer=along;
@@ -143,6 +146,7 @@ function makeTerrainGPU(canvas){
  gl.useProgram(program);
  const uniform=name=>gl.getUniformLocation(program,name);
  const view=uniform('view'),screen=uniform('screen'),projection=uniform('projection');
+ const farDepth=uniform('farDepth');
  gl.uniform2f(uniform('span'),GW,GH);
  const data=new Float32Array((GW+1)*(GH+1)*4);
  const indices=new Uint16Array(GW*GH*6);
@@ -181,6 +185,7 @@ function makeTerrainGPU(canvas){
   gl.uniform4f(view,cam.x,cam.z,cam.fx,cam.fz);
   gl.uniform4f(screen,W,H,cam.mx,cam.horizon);
   gl.uniform4f(projection,cam.f,cam.back,cam.eye,cam.base);
+  gl.uniform1f(farDepth,cam.far);
   gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
   ctx.drawImage(canvas,0,0,W,H);
   return true
@@ -204,7 +209,7 @@ function softwareTerrain(){
   for(let i=0;i<w;i++){
    const side=(i-mid)/f,dx=cam.fx+side*cam.rx,dz=cam.fz+side*cam.rz;
    let top=h,last=h,prev=2;
-   for(let d=2;d<116;d+=Math.max(.21,d*.019)){
+   for(let d=2;d<cam.far;d+=Math.max(.21,d*.019)){
     const x=x0+d*dx,z=z0+d*dz;
     if(abs(x)>=GW/2||abs(z)>=GH/2){last=h;prev=d;continue}
     const y=onGround(x,z,d),row=sky+(cam.eye-y)*f/d;

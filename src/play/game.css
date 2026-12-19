@@ -3,7 +3,7 @@
 html,body,main{height:100%;width:100%;margin:0;overflow:hidden;color:white;background:var(--ink);font:600 16px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;user-select:none;touch-action:none;-webkit-user-select:none}
 main{position:relative;isolation:isolate;background:#0b1533}
 canvas,#cover,#cover:after,#cover img,#hud,#veil{position:absolute;width:100%;height:100%;inset:0;display:block}
-#arena{cursor:none}
+#arena{cursor:none;touch-action:none}
 #cover img{object-fit:cover;object-position:35% 18%}
 #cover:after{content:"";background:linear-gradient(0deg,#030b22dd,transparent 26%),radial-gradient(ellipse 65% 57% at 2% 98%,#02081f 5%,#050d24e8 42%,transparent 98%)}
 #snow,#hud{pointer-events:none}
@@ -423,4 +423,51 @@ h1{font-size:8vw}.go,.minor{padding:0 4.3vw}.row{gap:12px}
  .touch #hud:has(#crown:not([hidden])) #moveCall{left:calc(50% + 24px)}
  .touch #hud:has(#crown:not([hidden])) #moveCall strong{font-size:.9rem}
  .touch #hud:has(#crown:not([hidden])) #moveCall span{font-size:.65rem}
+}
+
+/* Touch players choose a control before tapping Play or Resume. */
+#steering{display:flex;align-items:center;gap:4px;margin:0 0 16px;padding:4px;width:max-content;border:1px solid #72e7ff9e;background:#07152fed;border-radius:12px;box-shadow:0 3px #07132c99;font:800 .91rem/1 Arial,sans-serif;color:#e4f6ff}
+#steering span{padding:0 8px;color:#bdeaff}
+#steering button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:42px;padding:0 10px;border-radius:8px;font:inherit}
+#steering svg{height:21px;width:21px;stroke-width:2}
+#steering [aria-pressed=true]{background:var(--aqua);color:var(--ink)}
+#steering :disabled{opacity:.55;cursor:default}
+.dialog #steering{margin:8px auto;max-width:100%}
+.dialog #steering span{display:none}
+.dialog #steering button{flex:1}
+.touch .dialog{display:flex;flex-direction:column;max-height:calc(100dvh - 32px);overflow:hidden}
+.touch #dialogBody{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.touch .dialog .row{position:static;flex:none;margin-top:12px;padding:0 3px;box-shadow:none;background:none}
+[data-mode=setup] #cover{display:block!important}
+[data-mode=setup] #veil .dialog{width:min(410px,94vw)}
+#motionStatus{color:var(--aqua);font-weight:800}
+#recenter{display:grid;place-items:center;left:max(16px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:94px;height:94px;pointer-events:auto;padding:5px 3px;gap:3px;border:2px solid #81f4ff;border-radius:20px;background:linear-gradient(150deg,#172952f5,#07132cdd);box-shadow:0 4px #0811289e;color:var(--cream);font:800 .74rem/1.1 Arial,sans-serif;text-transform:uppercase}
+#recenter span{display:grid;place-items:center;position:relative;width:54px;height:54px;border:1.5px solid #9defef99;border-radius:50%;transform:none;background:linear-gradient(#81f4ff66,#81f4ff66) center/100% 1px no-repeat,linear-gradient(#81f4ff66,#81f4ff66) center/1px 100% no-repeat}
+#recenter span:before{content:'';position:absolute;border-radius:50%;border:1px solid #81f4ff99;width:18px;height:18px}
+#tiltDot{width:13px;height:13px;border-radius:50%;background:var(--aqua);box-shadow:0 0 7px #31dfff;border:1px solid white}
+#swipeCue{left:max(14px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:min(26vw,100px);padding:9px 2px;background:#071631d9;border:1px solid #97e5ffb0;border-radius:10px;text-align:center;color:var(--aqua);font-size:clamp(.8rem,3.6vw,1rem);pointer-events:none}
+#swipeCue small{display:block;color:white;font:700 .72rem/1.3 Arial,sans-serif;margin-top:3px}
+@media(max-aspect-ratio:6/5){
+ #landing #steering{margin-inline:auto}
+}
+@media(max-width:490px){
+ #steering span{display:none}
+ #steering button{padding:0 7px;gap:4px}
+ #steering svg{width:18px;height:18px}
+}
+@media(max-width:410px){
+ #recenter{left:10px;width:min(27vw,92px);height:88px;font-size:.69rem}
+ #swipeCue{left:9px}
+}
+@media(max-width:365px){
+ #steering svg{display:none}
+ #steering button{min-width:54px;padding:0 6px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .touch #landing{bottom:max(4%,env(safe-area-inset-bottom));left:max(5%,env(safe-area-inset-left))}
+ .touch .dialog{padding:14px 19px}
+ #landing #steering{margin-bottom:12px}
+ #landing #steering button{min-height:36px}
+ [data-mode=setup] .dialog h2{font-size:1.75rem}
+ .touch #panelFeedback{margin:0}
 }

@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-var version = "6.0-beta.2"
+var version = "6.0-beta.3"
 
 func main() {
 	publicAddr := flag.String("listen", "127.0.0.1:5154", "game listener")
@@ -107,7 +107,7 @@ func gameHandler(assets string, box *store, proxies ...netip.Prefix) http.Handle
 	mux.HandleFunc("GET /play/favicon.svg", icon)
 	// Extra files in the working directory must never become public by accident.
 	for _, name := range []string{
-		"physics.js", "render.js", "valley.js", "announcer.js", "voice.js", "game.js", "beta.js",
+		"physics.js", "render.js", "valley.js", "announcer.js", "voice.js", "tilt.js", "swipe.js", "game.js", "beta.js",
 		"game.css", "beta.css", "cover.png", "market.png", "village.png",
 	} {
 		mux.HandleFunc("GET /play/"+name, func(w http.ResponseWriter, r *http.Request) {

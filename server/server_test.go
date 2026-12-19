@@ -176,7 +176,7 @@ func TestPagesAndRateCap(t *testing.T) {
 func TestNetworkAssetDelivery(t *testing.T) {
 	srv := httptest.NewServer(gameHandler("../src", testBox(t, t.TempDir())))
 	defer srv.Close()
-	for _, path := range []string{"index.html", "play/game.js", "play/cover.png"} {
+	for _, path := range []string{"index.html", "play/game.js", "play/tilt.js", "play/swipe.js", "play/cover.png"} {
 		route := "/" + path
 		if path == "index.html" {
 			route = "/"

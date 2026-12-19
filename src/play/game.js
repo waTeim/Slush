@@ -1,7 +1,9 @@
 'use strict';
 
 let state='title',g=newRound(),last=0,acc=0,muted=false,ac=null,master=null,keys={},dashQueued=false;
-let showPerf=false,fps=0,frames=0,counted=0,trackBest=0,drive=false,heldId=null;
+let showPerf=false,fps=0,frames=0,counted=0,trackBest=0,drive=false;
+const fieldTouches=new Map();
+let pinch=null,touchZoom=1;
 const game=$('game'),stick=$('stick'),joystick={x:0,z:0,id:null},pointer={x:0,y:0,active:false,touch:matchMedia('(pointer:coarse)').matches};
 if(pointer.touch)game.classList.add('touch');
 if(!document.fullscreenEnabled)$('expand').hidden=true;
@@ -199,13 +201,96 @@ async function full(){
  catch(e){$('expand').hidden=true}
 }
 $('expand').onclick=full;
+// Only a Play or Resume tap can start the sensors. Keep the clock stopped
+// until permission and the initial neutral reading have both settled.
+const motion=new TiltSteering(window),swipe=new SwipeSteering(),steering=$('steering');
+const steeringOptions=['Auto','Swipe','Tilt','Stick'];
+const swipeHint='Swipe ↑ to cruise · ← → to steer · ↓ to brake';
+let steeringChoice='',activeSteering='',pendingPlay=null,steeringNotice='',noticeUntil=0;
+function showControls(name){
+ activeSteering=name;
+ $('recenter').hidden=name!=='Tilt';
+ $('swipeCue').hidden=name!=='Swipe';
+ stick.hidden=name!=='Stick'
+}
+function chooseSteering(name){
+ steeringChoice=name;noticeUntil=0;
+ for(const option of steeringOptions)$('use'+option).ariaPressed=String(name===option);
+ showControls(name==='Auto'?'Tilt':name)
+}
+if(pointer.touch){
+ steering.hidden=false;
+ $('useAuto').disabled=$('useTilt').disabled=!motion.available;
+ chooseSteering(motion.available?'Auto':'Stick');
+ for(const name of steeringOptions)$('use'+name).onclick=()=>chooseSteering(name);
+ $('recenter').onclick=()=>{if(state==='play'&&motion.status==='on')motion.center()}
+}
+function enterPlay(free){
+ if(free===null){audioOn();mode('play')}
+ else begin(free)
+}
+function preparePlay(free=null){
+ noticeUntil=0;
+ const auto=steeringChoice==='Auto';
+ if(!auto&&steeringChoice!=='Tilt'){enterPlay(free);return}
+ showControls('Tilt');
+ // Unlock the mixer while the Play or Resume gesture is still active.
+ audioOn();
+ pendingPlay=free;
+ panel('setup',auto?'Auto steering':'Tilt steering','Hold steady',
+  '<p>Hold your phone at a comfortable angle.</p>'+
+  (auto?'<p>Upright or reclining? <strong>Swipe</strong> up to cruise. With the screen facing up, <strong>Tilt</strong> to steer.</p>':
+  '<p><strong>Tilt forward</strong> to go, left or right to steer, and back to brake or reverse.</p>')+
+  '<p id="motionStatus" role="status"></p>','Use stick');
+ motion.start();
+ setText('motionStatus',motion.status==='permission'?'Allow motion access to use tilt.':'Finding neutral…')
+}
+function useFallback(reason){
+ motion.stop();chooseSteering('Stick');
+ if(state==='setup')enterPlay(pendingPlay);
+ if(reason){
+  steeringNotice=reason+' · Use the stick';
+  noticeUntil=g.time+4;
+  $('announce').textContent=steeringNotice
+ }
+}
+function updateTilt(dt){
+ motion.update(dt);
+ if(motion.status==='denied'||motion.status==='unavailable'){
+  useFallback(motion.status==='denied'?'Motion access denied':'No tilt readings');
+  return
+ }
+ // Judge the neutral grip only. A deep brake or a hard turn cannot switch modes.
+ if(motion.status==='on'&&steeringChoice==='Auto'&&motion.neutral.upright){
+  motion.stop();showControls('Swipe');
+  if(state==='setup')enterPlay(pendingPlay);
+  else resetKeys();
+  steeringNotice=swipeHint;
+  noticeUntil=g.time+5;
+  $('announce').textContent=steeringNotice;
+  return
+ }
+ if(state==='setup'){
+  if(motion.status==='on')enterPlay(pendingPlay);
+  else if(motion.status==='centering')setText('motionStatus','Finding neutral…');
+  return
+ }
+ setText('tiltLabel',motion.status==='on'?'Recenter':'Hold still');
+ $('tiltDot').style.transform='translate('+Math.round(motion.turn*18)+'px,'+Math.round(-motion.drive*18)+'px)'
+}
 function resetKeys(){
- drive=false;
+ drive=false;swipe.reset();
  keys={};joystick.x=joystick.z=0;joystick.id=null;stick.firstElementChild.style.transform='';
- pointer.active=false;dashQueued=false;heldId=null;
+ pointer.active=false;dashQueued=false;fieldTouches.clear();pinch=null;
 }
 function mode(v){
  stopCall();stopThunder();
+ if(pointer.touch){
+  if(v!=='play')motion.stop();
+  if(v==='title')$('start').parentElement.before(steering);
+  if(v==='paused'||v==='help')$('dialogTitle').after(steering);
+  steering.hidden=v!=='help'&&v!=='paused'&&v!=='title'
+ }
  state=v;game.dataset.mode=v;resetKeys();last=0;acc=0;
  $('veil').hidden=v==='play'||v==='title';
  if(v==='title')$('start').focus({preventScroll:true});
@@ -215,9 +300,15 @@ function mode(v){
 function lineHTML(a,b,c=''){return '<div class="line '+c+'"><span>'+a+'</span><b>'+b+'</b></div>'}
 
 function guide(){
- const rows=pointer.touch?[['Steer','Left stick'],['Brake → reverse','Hold stick back'],['Ultra on / off','Tap Ultra'],['Dash','Lightning button'],['Map','Tap the map']]:
+ const rows=pointer.touch?[['Steer','Swipe, tilt or stick'],['Brake → reverse','Pull back and hold'],['Zoom','Pinch or spread'],['Ultra on / off','Tap Ultra'],['Dash','Lightning button'],['Map','Tap the map']]:
  [['Steer','Mouse left / right or A / D'],['Go','Point ahead or W / ↑'],['Brake → reverse','Hold below or S / ↓'],['Ultra on / off','Space or click Ultra'],['Dash','Right-click or Shift'],['Zoom','Scroll or + / −'],['Map / Pause','Tab / Esc']];
- return '<p><strong>Everyone aims and fires automatically.</strong> Steer for stars (+15), lamps (+2) and street gifts (+5).</p>'+
+ const mobile=pointer.touch?
+  (motion.available?'<p><strong>Auto</strong> checks your grip on Play or Resume. Upright or screen facing down? It picks Swipe. Otherwise it picks Tilt.</p>':'')+
+  '<p><strong>Camera</strong> · Pinch two fingers together on the snow to pull back. Spread them apart to move closer.</p>'+
+  '<p><strong>Swipe</strong> up anywhere on the snow to cruise. Flick sideways to turn or keep holding for a longer turn. Swipe down to brake, hold down to reverse or tap to coast.</p>'+
+  (motion.available?'<p><strong>Tilt</strong> forward to go and sideways to turn. Tilt back to brake or reverse. Tap <strong>Recenter</strong> to reset your grip.</p>':'')+
+  '<p><strong>Stick</strong> works at any angle. Drag to steer or pull back to brake.</p>':'';
+ return mobile+'<p><strong>Everyone aims and fires automatically.</strong> Steer for stars (+15), lamps (+2) and street gifts (+5).</p>'+
  '<p><strong>Bump into rivals to fuse!</strong> Stack up to seven heads, even giant on giant. Everyone steers. Equal opposite turns cancel. Pull in gifts and lamps, smash any building and split after '+CRASHES_TO_SPLIT+' crashes. New heads keep the crash count. Share pickups, keep your score.</p>'+
  '<p><strong>Hold your own arrow steady</strong> for one second to fire a free Wrecking Ball. Yours is the first arrow. The others can steer the opposite way. Dash becomes Giant Leap. Each rival launched earns every head +3.</p>'+
  '<p><strong>Blue gifts</strong> make you skate and throw faster for six seconds. If your rack is full, blue gifts trade one lamp for '+SHIELDS_PER_LAMP+' dash shields. Other gifts trade it for '+ULTRAS_PER_LAMP+' Blizzard shots.</p>'+
@@ -233,28 +324,31 @@ function panel(type,over,title,html,label){
  $('continue').firstElementChild.textContent=label;
  $('home').firstElementChild.textContent=type==='help'?'Back':'Title screen';
  document.querySelector('.dialog').classList.toggle('mapPanel',type==='map');
- mode(type);$('veil').scrollTop=0;document.querySelector('.dialog').scrollTop=0;
+ mode(type);$('veil').scrollTop=0;$('dialogBody').scrollTop=0;document.querySelector('.dialog').scrollTop=0;
 }
 
 function begin(free){
- currentCall=null;
+ currentCall=null;noticeUntil=0;
  $('announce').textContent='';
  audioOn();g=newRound(sound,effect,free);fx=[];waves=[];markTime=splat=0;sound('start');
- zoom=1;mode('play');
- // Speak in the Play button's own gesture, before the first animation frame.
+ zoom=touchZoom;mode('play');
  g.call={kind:'start',time:0,duration:1};
  announceMove(g.call);camera(g);drawScene(g,pointer);hud()
 }
-$('start').onclick=()=>begin(false);
-$('roam').onclick=()=>begin(true);
+$('start').onclick=()=>preparePlay(false);
+$('roam').onclick=()=>preparePlay(true);
 $('help').onclick=()=>panel('help','Village run','How to play',guide(),'Play 2:30');
 $('home').onclick=()=>mode('title');
 function pause(){
  if(state==='play')panel('paused',g.free?'Free roam':'Village run','Paused',guide(),'Resume');
- else if(state==='paused'||state==='map')mode('play')
+ else if(state==='paused'||state==='map')preparePlay();
+ else if(state==='setup'){
+  if(pendingPlay===null)panel('paused',g.free?'Free roam':'Village run','Paused',guide(),'Resume');
+  else mode('title')
+ }
 }
 function showMap(){
- if(state==='map'){mode('play');return}
+ if(state==='map'){preparePlay();return}
  if(state!=='play')return;
  panel('map',g.found+' of 5 stars collected','Starfall Village',
   '<canvas id="overview" width="1080" height="900"></canvas><p>White marks you. Follow the ring to your next lamp or gift. Yellow dots are lamps, blue boxes boost speed and other boxes are regular gifts. Mint arrows are jumps.</p>','Resume');
@@ -262,7 +356,10 @@ function showMap(){
 }
 $('openMap').onclick=showMap;
 $('break').onclick=pause;
-$('continue').onclick=()=>{if(state==='paused'||state==='map'){audioOn();mode('play')}else begin(false)};
+$('continue').onclick=()=>{
+ if(state==='setup'){useFallback();return}
+ preparePlay(state==='paused'||state==='map'?null:false)
+};
 function order(){return [...g.people].sort((a,b)=>b.points-a.points)}
 function finish(){
  sound('over');const board=order(),me=g.people[0];
@@ -278,14 +375,23 @@ function control(){
  let turn=Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))+joystick.x;
  let brake=!!(keys.KeyS||keys.ArrowDown||joystick.z<-.55);
  let go=!!(keys.KeyW||keys.ArrowUp||joystick.z>.1||abs(turn)>.06);
- if(!brake&&!go&&drive&&pointer.active){
+ // Allow the second finger to land before a touch overrides Tilt or Stick.
+ const aiming=drive&&pointer.active&&(!fieldTouches.size||g.time>=pointer.aimAt);
+ const mobile=activeSteering&&!aiming&&!moveKeys.some(code=>keys[code]);
+ if(mobile&&activeSteering==='Swipe'){
+  ({turn,brake,go}=swipe.read(p,g.time))
+ }else if(mobile&&activeSteering==='Tilt'){
+  turn=motion.turn;
+  brake=motion.drive<0;
+  go=motion.drive>0||turn!==0
+ }else if(!brake&&!go&&aiming){
   const dir=pointerDirection(p,pointer);
   turn=dir.turn;brake=dir.brake;go=!dir.coasting
  }
  if(!go||brake)return {x:0,z:0,turn:brake?clamp(turn,-1,1):0,brake};
  return {x:sin(p.heading),z:cos(p.heading),turn:clamp(turn,-1,1),brake:false}
 }
-function changeZoom(step){zoom=clamp(zoom*step,.69,1.4)}
+function changeZoom(step,base=zoom){zoom=clamp(base*step,.69,1.4)}
 addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const c=e.code;
@@ -295,7 +401,7 @@ addEventListener('keydown',e=>{
   if(c==='KeyF'){full();return}
   if(c==='KeyP'&&state==='play'){showPerf=!showPerf;return}
   if(c==='Tab'&&(state==='play'||state==='map')){e.preventDefault();showMap();return}
-  if(c==='Enter'&&state==='title'&&document.activeElement===document.body){e.preventDefault();begin(false);return}
+  if(c==='Enter'&&state==='title'&&document.activeElement===document.body){e.preventDefault();preparePlay(false);return}
  }
  if(state!=='play')return;
  if(['Space','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(c))e.preventDefault();
@@ -303,20 +409,24 @@ addEventListener('keydown',e=>{
  if(c==='KeyK'&&!e.repeat)useCrown();
  if(c==='Equal'||c==='NumpadAdd')changeZoom(1.09);
  if(c==='Minus'||c==='NumpadSubtract')changeZoom(.92);
- if(moveKeys.includes(c))drive=false;
+ if(moveKeys.includes(c)){drive=false;swipe.reset()}
  if(!e.repeat&&c.startsWith('Shift'))dashQueued=true;
  keys[c]=true;
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('resize',()=>{
  resize();
+ if(fieldTouches.size){fieldTouches.clear();pinch=null;pointer.active=drive=false}
+ if(activeSteering==='Swipe')swipe.reset();
  // Resizing clears both canvases. Frozen screens need one repaint without a simulation tick.
  if(state==='paused'||state==='map'||state==='end'){
   drawScene(g,pointer);flakes(clock)
  }else if(state==='help')flakes(clock,true)
 });
 addEventListener('blur',()=>{if(state==='play')pause()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&(state==='play'||state==='setup'))pause()
+});
 arena.oncontextmenu=e=>e.preventDefault();
 arena.addEventListener('wheel',e=>{
  if(state==='play'){e.preventDefault();changeZoom(Math.exp(-clamp(e.deltaY,-100,100)*.0013))}
@@ -325,19 +435,73 @@ function point(e){
  pointer.x=e.clientX;pointer.y=e.clientY;pointer.active=true;
  drive=e.pointerType==='touch'||!moveKeys.some(code=>keys[code])
 }
+// Only contacts that start on the playfield participate. A thumb on Dash,
+// the stick or another HUD button never counts as a zoom finger.
+function fingerSpan(){
+ const [a,b]=fieldTouches.values();
+ return Math.max(12,hypot(a.x-b.x,a.y-b.y))
+}
 arena.onpointerdown=e=>{
  if(state!=='play')return;
- if(e.pointerType==='touch'){heldId=e.pointerId;arena.setPointerCapture(e.pointerId)}
+ if(e.pointerType==='touch'){
+  if(fieldTouches.size>=2)return;
+  arena.setPointerCapture(e.pointerId);
+  fieldTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fieldTouches.size===2){
+   pinch={span:fingerSpan(),zoom,second:e.pointerId,changed:false};
+   pointer.active=drive=false;
+   return
+  }
+  if(activeSteering==='Swipe'){
+   pointer.active=drive=false;swipe.start(e.clientX,e.clientY);return
+  }
+  pointer.aimAt=g.time+.08
+ }
  if(e.button===0)point(e);
  if(e.button===2){e.preventDefault();dashQueued=true}
 };
 arena.onpointermove=e=>{
  if(state!=='play')return;
- if(e.pointerType==='touch'){if(e.pointerId===heldId)point(e);return}
+ if(e.pointerType==='touch'){
+  const finger=fieldTouches.get(e.pointerId);
+  if(!finger)return;
+  finger.x=e.clientX;finger.y=e.clientY;
+  if(pinch){
+   if(fieldTouches.size!==2)return;
+   const span=fingerSpan();
+   if(!pinch.changed){
+    if(abs(span-pinch.span)<4)return;
+    pinch.changed=true;swipe.endForZoom()
+   }
+   changeZoom(span/pinch.span,pinch.zoom);
+   touchZoom=zoom;
+   return
+  }
+  if(activeSteering==='Swipe')swipe.move(e.clientX,e.clientY,g.time);
+  else point(e);
+  return
+ }
  if(e.movementX||e.movementY)point(e)
 };
-arena.onpointerleave=()=>{pointer.active=drive=false};
-arena.onpointerup=arena.onpointercancel=e=>{if(e.pointerType==='touch'&&e.pointerId===heldId){pointer.active=drive=false;heldId=null}};
+arena.onpointerleave=e=>{if(e.pointerType!=='touch')pointer.active=drive=false};
+arena.onpointerup=arena.onpointercancel=arena.onlostpointercapture=e=>{
+ if(e.pointerType!=='touch'||!fieldTouches.delete(e.pointerId))return;
+ if(pinch){
+  // A stray second tap during a held turn leaves the original drag alone.
+  if(!pinch.changed&&e.pointerId===pinch.second&&swipe.held&&swipe.moved){
+   pinch=null;return
+  }
+  // Consume both lifts. The trailing finger must not turn, brake or tap.
+  if(!pinch.changed)swipe.endForZoom();
+  if(!fieldTouches.size)pinch=null;
+  return
+ }
+ if(activeSteering==='Swipe'){
+  if(e.type==='pointerup')swipe.release(e.clientX,e.clientY,g.time);
+  else swipe.reset()
+ }
+ pointer.active=drive=false
+};
 $('dash').onpointerdown=e=>{e.preventDefault();dashQueued=true};
 $('reserve').onclick=()=>{if(state==='play')toggleReserve(g)};
 function useCrown(){
@@ -373,6 +537,11 @@ function crownHud(p){
 }
 function hud(){
  const rem=Math.max(0,Math.ceil(DURATION-g.time)),p=g.people[0],ranking=order();
+ if(activeSteering==='Swipe'){
+  const moving=swipe.throttle==='cruise',braking=swipe.throttle==='brake';
+  setText('swipeAction',moving?'Cruising':braking?(p.reversing?'Reverse':'Braking'):'↑ Swipe');
+  setText('swipeTip',moving?'Tap to coast':braking?'↑ to cruise':'to cruise')
+ }
  setText('timer',g.free?'Free roam':Math.floor(rem/60)+':'+String(rem%60).padStart(2,'0'));
  $('timer').classList.toggle('urgent',!g.free&&rem<11);
  $('timer').classList.toggle('free',g.free);
@@ -458,25 +627,29 @@ function hud(){
  $('siren').hidden=!run;
  if(run!==!!g.warn){g.warn=run;$('announce').textContent=run?'Sleigh run! Dodge coal and collect presents.':''}
  let hint='';
- if(!run&&g.time<4.2)hint=pointer.touch?'Steer with the stick · Auto-fire is on':'Point ahead or hold W · Auto-fire is on';
+ if(!run&&g.time<4.2)hint=activeSteering==='Swipe'?swipeHint:activeSteering==='Tilt'?'Tilt forward to go · Back to brake':pointer.touch?'Steer with the stick · Auto-fire is on':'Point ahead or hold W · Auto-fire is on';
  else if(!run&&g.time<13&&!p.armed)hint=hasReserve(p)?(pointer.touch?'Tap Ultra to use your reserve':'Space switches Ultra on'):(full?'Blue gifts give shields · Others give shots':'Fill your lamps, then grab a gift');
  else if(!run&&g.time<17&&g.pickups.some(a=>!a.royal&&distance(a,p)<22))hint='Grab the sleigh gift for a boost';
  else if(!run&&g.time<20)hint='Mint arrows launch you into the air';
  else if(!run&&g.time<26)hint=pointer.touch?'Tap the map to find lamps and gifts':'Tab shows stars, lamps and gifts';
- setText('news',!showCall&&g.time<g.until?g.toast:'');
- setText('hint',showCall||p.crew||g.time<g.until?'':hint);setText('fps',showPerf?Math.round(fps)+' FPS':'')
+ const notice=g.time<noticeUntil;
+ setText('news',!showCall?(notice?steeringNotice:g.time<g.until?g.toast:''):'');
+ setText('hint',notice||showCall||p.crew||g.time<g.until?'':hint);setText('fps',showPerf?Math.round(fps)+' FPS':'')
 }
 function animate(now){
  const dt=last?Math.min(.10,(now-last)/1000):0;last=now;
+ if(state==='setup'){
+  updateTilt(dt);requestAnimationFrame(animate);return
+ }
+ if(state==='play'&&activeSteering==='Tilt')updateTilt(dt);
  if(state==='title'||state==='play'){clock+=dt;flakes(clock,state==='title')}
  if(state==='play'){
   frames++;counted+=dt;if(counted>.5){fps=frames/counted;frames=0;counted=0}
   camera(g);
-  const input=control();
-  if(dashQueued){dash(g,input.x,input.z);dashQueued=false}
+  if(dashQueued){const input=control();dash(g,input.x,input.z);dashQueued=false}
   acc+=dt;
   while(acc>=1/90&&(g.free||g.time<DURATION)){
-   step(g,1/90,input);acc-=1/90
+   step(g,1/90,control());acc-=1/90
   }
   announceMove(g.call);advanceFx(dt,g);drawScene(g,pointer);hud();
   if(!g.free&&g.time>=DURATION)finish()

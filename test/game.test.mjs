@@ -262,6 +262,26 @@ test('Ultra works with shields alone on keyboard, mouse and touch', () => {
   }
 });
 
+test('the wider chase view leaves room ahead at full size and still supports manual zoom', () => {
+  const game = session();
+  game.begin(41);
+  const g = game.round, p = g.people[0];
+  assert.ok(Math.abs(game.framing().back - 26.26) < 1e-6);
+  p.mass = 5;
+  p.speed = sim.CRUISE;
+  sim.follow(g, 1);
+  for (const [width, height] of [[1280, 720], [390, 844], [844, 390]]) {
+    game.resize(width, height);
+    assert.ok(game.framing().crown > height / 2);
+  }
+  const normal = game.framing().diameter;
+  game.press('Equal');
+  assert.ok(game.framing().diameter > normal);
+  game.press('Minus');
+  game.press('Minus');
+  assert.ok(game.framing().diameter < normal);
+});
+
 test('a full giant grows in the world and on screen with each extra head', () => {
   const game = session();
   game.begin(41);
@@ -280,9 +300,10 @@ test('a full giant grows in the world and on screen with each extra head', () =>
     assert.ok(Math.abs(sim.scaleOf(p) - (3.85 + .8 * (q.i - 1))) < 1e-8);
     for (const [width, height] of views) {
       game.resize(width, height);
-      const { diameter, crown } = game.framing();
+      const { diameter, crown, back, far } = game.framing();
       assert.ok(diameter > (previous.get(width) || 0));
-      assert.ok(diameter < width / 2 && crown > 0);
+      assert.ok(diameter < width * .36 && crown > height * .2);
+      assert.ok(far - back >= 97, 'terrain must reach the farthest scenery');
       previous.set(width, diameter);
     }
   }
@@ -444,4 +465,463 @@ test('fusion, Wrecking Ball and King of Christmas play through the game mixer', 
   assert.ok(thunder.at(-1).stopped);
   g.sound('lightning', 0);
   assert.equal(thunder.length, 6);
+});
+
+// Simulate only the phone APIs. Permission, filtering, the round clock and
+// actual movement use the same scripts as the hosted and offline games.
+function phone(overrides = {}) {
+  let now = 100;
+  const listeners = new Set();
+  const screen = { orientation: { angle: 0 } };
+  const game = session(undefined, undefined, {
+    screen, isSecureContext: true, DeviceOrientationEvent: {},
+    performance: { now: () => now },
+    addEventListener(type, fn) { assert.equal(type, 'deviceorientation'); listeners.add(fn); },
+    removeEventListener(type, fn) { assert.equal(type, 'deviceorientation'); listeners.delete(fn); },
+    ...overrides
+  });
+  const sample = (beta, gamma) => listeners.forEach(fn => fn({ beta, gamma }));
+  function advance(ms) {
+    const end = now + ms;
+    while (now < end) {
+      now = Math.min(end, now + 20);
+      game.frame(now);
+    }
+  }
+  return { game, listeners, screen, sample, advance };
+}
+
+test('pinching adjusts follow distance, respects both zoom limits and survives pauses and new rounds', () => {
+  const {game} = phone();
+  game.click('useSwipe');
+  game.click('roam');
+  const start = game.framing().back;
+  const checkZoom = expected => assert.ok(Math.abs(start / game.framing().back - expected) < 1e-6);
+  game.touch('pointerdown', 100, 300);
+  game.touch('pointerdown', 160, 380, 2); // 100 px diagonal
+  game.touch('pointermove', 161, 381, 2);
+  checkZoom(1);
+  game.touch('pointermove', 148, 364, 2);
+  checkZoom(.8);
+  game.touch('pointermove', 112, 316, 2);
+  checkZoom(.69);
+  game.touch('pointermove', 220, 460, 2);
+  checkZoom(1.4);
+  game.touch('pointermove', 145, 360);
+  checkZoom(1.25);
+  game.touch('pointerup', 145, 360);
+  game.touch('pointermove', 100, 630, 2);
+  game.touch('pointerup', 100, 630, 2);
+  assert.equal(game.controls.turn, 0);
+  assert.equal(game.controls.brake, false);
+  assert.equal(game.controls.z, 0);
+  game.click('break');
+  game.click('continue');
+  checkZoom(1.25);
+  game.click('break');
+  game.click('home');
+  game.click('start');
+  checkZoom(1.25);
+});
+
+test('pinching preserves Swipe cruise and ignores leftover touches and cancelled gestures', () => {
+  const {game} = phone();
+  game.click('useSwipe');
+  game.click('roam');
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    game.touch('pointerdown', 70, 500);
+    game.touch('pointerup', 70, 440);
+    game.touch('pointerdown', 100, 300);
+    game.touch('pointermove', 115, 300);
+    game.touch('pointerdown', 215, 300, 2);
+    game.touch('pointermove', 225, 300, 2);
+    const back = game.framing().back;
+    game.touch('pointerdown', 150, 400, 3);
+    game.touch('pointermove', 150, 500, 3);
+    game.touch('pointerup', 150, 500, 3);
+    game.touch(end, 225, 300, 2);
+    game.touch('pointermove', 125, 480);
+    game.touch('pointerup', 125, 480);
+    assert.equal(game.framing().back, back);
+    assert.equal(game.controls.turn, 0);
+    assert.equal(game.controls.z, 1);
+    assert.equal(game.controls.brake, false);
+    game.touch('pointerdown', 40, 410);
+    game.touch('pointerup', 40, 410);
+    assert.equal(game.controls.z, 0);
+  }
+});
+
+test('pinch works alongside Tilt and Stick and resets touch tracking on rotation', () => {
+  for (const mode of ['Tilt', 'Stick']) {
+    const {game, sample, advance} = phone();
+    game.click('use' + mode);
+    game.click('roam');
+    sample(32, 0);
+    advance(260);
+    if (mode === 'Tilt') {
+      sample(18, 22);
+      advance(250);
+      assert.ok(game.controls.turn > .4);
+    } else game.pullStickBack();
+    const previous = game.controls;
+    game.touch('pointerdown', 60, 410, 4);
+    assert.deepEqual(game.controls, previous);
+    game.touch('pointerdown', 240, 410, 5);
+    const back = game.framing().back;
+    game.touch('pointermove', 110, 410, 4);
+    assert.ok(game.framing().back > back);
+    assert.deepEqual(game.controls, previous);
+    game.resize(844, 390);
+    const rotated = game.framing().back;
+    game.touch('pointermove', 40, 410, 4);
+    game.touch('pointerup', 40, 410, 4);
+    game.touch('pointerup', 240, 410, 5);
+    assert.equal(game.framing().back, rotated);
+    game.touch('pointerdown', 300, 210);
+    game.touch('pointerdown', 420, 210, 2);
+    game.touch('pointermove', 510, 210, 2);
+    assert.ok(game.framing().back < rotated);
+  }
+});
+
+test('pinching a seven-headed giant changes framing while keeping the hats in view', () => {
+  const {game} = phone();
+  game.click('useSwipe');
+  game.click('roam');
+  game.resize(390, 844);
+  const g = game.round, p = g.people[0];
+  g.world = []; g.stars = [];
+  for (const q of g.people) Object.assign(q, {x: p.x, y: p.y, z: p.z, mass: 5});
+  sim.step(g, 1 / 90, { x: 0, z: 0 });
+  assert.equal(p.crew.length, 7);
+  const normal = game.framing().diameter;
+  game.touch('pointerdown', 100, 320);
+  game.touch('pointerdown', 220, 320, 2);
+  game.touch('pointermove', 170, 320, 2);
+  assert.ok(game.framing().diameter < normal);
+  game.touch('pointermove', 330, 320, 2);
+  assert.ok(game.framing().diameter > normal);
+  p.y += 12;
+  assert.ok(game.framing().crown > 0);
+});
+
+test('Auto picks Swipe for an upright or downward-facing phone and checks again on resume', () => {
+  for (const [angle, beta, gamma] of [[0, 85, 0], [90, 0, -87], [270, 0, 75], [0, 135, 12], [0, 179, 0]]) {
+    const {game, screen, listeners, sample, advance} = phone();
+    screen.orientation.angle = angle;
+    assert.equal(game.element('useAuto').ariaPressed, 'true');
+    game.click('start');
+    sample(beta, gamma);
+    advance(260);
+    assert.equal(game.screen, 'play');
+    assert.equal(game.element('swipeCue').hidden, false);
+    assert.equal(game.element('stick').hidden, true);
+    assert.equal(game.element('recenter').hidden, true);
+    assert.equal(listeners.size, 0);
+    assert.equal(game.controls.brake, false);
+    assert.equal(game.controls.z, 0);
+    game.click('break');
+    game.click('continue');
+    sample(20, 0);
+    advance(260);
+    assert.equal(game.element('recenter').hidden, false);
+    assert.equal(listeners.size, 1);
+    // A normal steering input must never switch modes on its own.
+    sample(beta, gamma);
+    advance(400);
+    assert.equal(game.element('swipeCue').hidden, true);
+    game.click('recenter');
+    advance(260);
+    assert.equal(game.element('swipeCue').hidden, false);
+    assert.equal(listeners.size, 0);
+  }
+});
+
+test('Swipe skips permission, cruises after a flick, brakes to zero and reverses only on hold', () => {
+  let prompts = 0;
+  const {game, advance, listeners} = phone({DeviceOrientationEvent: {
+    requestPermission() { prompts++; return 'granted'; }
+  }});
+  game.click('useSwipe');
+  game.click('roam');
+  assert.equal(prompts, 0);
+  assert.equal(listeners.size, 0);
+  assert.equal(game.screen, 'play');
+  const g = game.round, p = g.people[0];
+  g.world = []; g.stars = []; g.people.length = 1; g.next = Infinity;
+  // Both events land before the first frame. Start far from the centre.
+  game.touch('pointerdown', 70, 550);
+  game.touch('pointerup', 72, 480);
+  advance(700);
+  assert.ok(p.speed > 10 && p.heading === 0);
+  game.touch('pointerdown', 850, 250);
+  game.touch('pointerup', 850, 263);
+  advance(1200);
+  assert.equal(p.speed, 0);
+  assert.ok(!p.reversing && !game.controls.brake);
+  game.touch('pointerdown', 130, 450);
+  game.touch('pointermove', 130, 506);
+  advance(500);
+  assert.ok(p.reversing && p.vz < 0);
+  game.touch('pointerup', 130, 506);
+  advance(1000);
+  assert.ok(!game.controls.brake && !p.reversing && p.speed === 0);
+});
+
+test('Tilt can be selected explicitly even with an upright grip', () => {
+  const {game, listeners, sample, advance} = phone();
+  game.click('useTilt');
+  game.click('roam');
+  sample(85, 0);
+  advance(260);
+  assert.equal(listeners.size, 1);
+  assert.equal(game.element('swipeCue').hidden, true);
+  assert.equal(game.element('recenter').hidden, false);
+  sample(71, 0);
+  advance(200);
+  assert.ok(game.controls.z > 0);
+});
+
+test('Swipe supports brief and sustained turns, tap to coast and a second thumb on the action buttons', () => {
+  const {game, advance} = phone({DeviceOrientationEvent: undefined});
+  game.click('useSwipe');
+  game.click('start');
+  const g = game.round, p = g.people[0];
+  g.world = []; g.stars = []; g.people.length = 1; g.next = Infinity;
+  game.touch('pointerdown', 50, 300);
+  game.touch('pointerup', 130, 302);
+  advance(300);
+  assert.ok(p.heading > .25 && p.heading < .6);
+  const heading = p.heading;
+  advance(220);
+  assert.ok(p.speed > 0 && p.heading === heading);
+  game.touch('pointerdown', 90, 490);
+  game.touch('pointermove', 92, 488);
+  game.touch('pointerup', 92, 488);
+  const speed = p.speed;
+  advance(140);
+  assert.ok(p.speed < speed && !game.controls.brake);
+  game.touch('pointerdown', 900, 450);
+  game.touch('pointermove', 835, 450);
+  game.touch('pointerdown', 60, 200, 2);
+  game.touch('pointerup', 180, 200, 2);
+  assert.equal(game.controls.turn, -1);
+  p.shields = 1;
+  game.click('reserve');
+  game.tapDash();
+  advance(500);
+  assert.equal(p.shieldsUsed, 1);
+  assert.ok(p.heading < heading - .75);
+  game.touch('pointerup', 835, 450);
+  assert.equal(game.controls.turn, 0);
+  assert.ok(Math.hypot(game.controls.x, game.controls.z) > 0);
+});
+
+test('Swipe clears on interrupted touches, resize, keyboard takeover and leaving play', () => {
+  const {game, advance} = phone();
+  game.click('useSwipe');
+  game.click('roam');
+  for (const interrupt of [
+    () => game.touch('pointercancel', 0, 0),
+    () => game.touch('lostpointercapture', 0, 0),
+    () => game.resize(844, 390),
+    () => { game.press('KeyW'); game.release('KeyW'); },
+    () => { game.click('openMap'); game.click('continue'); },
+    () => { game.click('break'); game.click('continue'); }
+  ]) {
+    game.touch('pointerdown', 100, 220);
+    game.touch('pointermove', 170, 218);
+    assert.equal(game.controls.turn, 1);
+    interrupt();
+    game.touch('pointerup', 170, 218);
+    advance(40);
+    assert.equal(game.controls.turn, 0);
+    assert.equal(game.controls.z, 0);
+    assert.equal(game.controls.brake, false);
+  }
+});
+
+test('Tilt asks on Play, holds the clock, calibrates, coasts, turns and reverses', async () => {
+  let answer;
+  const {game, listeners, advance, sample} = phone({
+    DeviceOrientationEvent: { requestPermission: () => new Promise(resolve => { answer = resolve; }) }
+  });
+  assert.equal(answer, undefined);
+  game.click('useTilt');
+  assert.equal(game.element('useTilt').ariaPressed, 'true');
+  game.click('start');
+  assert.equal(typeof answer, 'function');
+  advance(4000);
+  assert.equal(game.screen, 'setup');
+  assert.equal(game.round.time, 0);
+  assert.equal(listeners.size, 0);
+  answer('granted');
+  await Promise.resolve();
+  assert.equal(listeners.size, 1);
+  sample(34, 2);
+  advance(260);
+  assert.equal(game.screen, 'play');
+  assert.ok(game.round.time < .1);
+  assert.equal(game.element('stick').hidden, true);
+  const g = game.round, p = g.people[0];
+  g.world = []; g.stars = []; g.people.length = 1; g.next = Infinity;
+  sample(36, 4);
+  advance(160);
+  assert.equal(p.speed, 0);
+  assert.equal(p.heading, 0);
+  sample(12, 2);
+  advance(500);
+  assert.ok(p.speed > 4);
+  sample(12, 32);
+  advance(20);
+  assert.ok(game.controls.turn > 0 && game.controls.turn < .5);
+  advance(300);
+  assert.equal(game.controls.turn, 1);
+  assert.ok(p.heading > 0);
+  sample(34, 2);
+  advance(350);
+  const speed = p.speed;
+  advance(100);
+  assert.ok(p.speed < speed);
+  assert.equal(game.controls.brake, false);
+  sample(56, 2);
+  advance(750);
+  assert.ok(p.reversing);
+  game.click('recenter');
+  advance(300);
+  assert.equal(game.controls.brake, false);
+  assert.equal(game.controls.turn, 0);
+  assert.equal(game.controls.z, 0);
+  game.click('break');
+  assert.equal(listeners.size, 0);
+  const paused = g.time;
+  game.click('continue');
+  assert.equal(listeners.size, 1);
+  advance(600);
+  assert.equal(g.time, paused);
+  sample(23, 0);
+  advance(250);
+  assert.equal(game.screen, 'play');
+  assert.equal(game.controls.z, 0);
+  game.click('openMap');
+  assert.equal(listeners.size, 0);
+  game.click('home');
+  assert.equal(game.screen, 'title');
+});
+
+test('Tilt follows the visible screen and finds neutral again after rotation', () => {
+  const {game, screen, sample, advance} = phone();
+  game.click('roam');
+  sample(0, 0);
+  advance(260);
+  assert.ok(game.round.free);
+  // Each row tips the right and top edges down in the current orientation.
+  for (const [angle, beta, gamma] of [[0,-15,20],[90,20,15],[180,15,-20],[270,-20,-15]]) {
+    screen.orientation.angle = angle;
+    sample(0, 0);
+    advance(600);
+    assert.equal(game.controls.turn, 0);
+    assert.equal(game.controls.z, 0);
+    sample(beta, gamma);
+    advance(300);
+    assert.ok(game.controls.turn > .5, 'turn right at ' + angle);
+    assert.ok(Math.hypot(game.controls.x, game.controls.z) > 0);
+    assert.equal(game.controls.brake, false);
+    sample(-beta, -gamma);
+    advance(300);
+    assert.ok(game.controls.turn < -.5, 'turn left at ' + angle);
+    assert.equal(game.controls.brake, true);
+  }
+  game.click('break');
+  game.click('useStick');
+  game.click('continue');
+  assert.equal(game.element('stick').hidden, false);
+  game.pullStickBack();
+  assert.ok(game.controls.brake);
+});
+
+test('Tilt separates hard turns from braking at a raised grip and keeps the ice penalty', () => {
+  const {game, sample, advance} = phone();
+  game.click('roam');
+  sample(45, 0);
+  advance(260);
+  const g = game.round, p = g.people[0];
+  g.world = []; g.stars = []; g.people.length = 1; g.next = Infinity;
+  sample(45, 28);
+  advance(400);
+  assert.equal(game.controls.turn, 1);
+  assert.equal(game.controls.brake, false);
+  assert.ok(p.speed > 0);
+  // Run identical steering through the actual game loop on snow and lake ice.
+  function turnAt(x, z, mass) {
+    Object.assign(p, { x, z, mass, speed: 0, heading: 0, reversing: false, air: false });
+    advance(200);
+    return p.heading;
+  }
+  const light = turnAt(0, 0, .25), heavy = turnAt(0, 0, 5);
+  const ice = turnAt(69, -54, 5);
+  assert.ok(p.ice && light > heavy && heavy > ice && ice > 0);
+  // Add two full-size co-drivers at the same spot, both looking straight ahead.
+  for (const q of sim.newRound().people.slice(1, 3)) {
+    Object.assign(q, { x: 69, z: -54, tx: 69, tz: 0, wait: 5, mass: 5 });
+    g.people.push(q);
+  }
+  const giant = turnAt(69, -54, 5);
+  assert.equal(p.crew.length, 3);
+  assert.ok(p.ice && p.speed > 0 && giant > 0 && giant < ice);
+  assert.equal(p.vote, 1);
+  assert.ok(p.ballCharge > 0);
+});
+
+test('Tilt handles legacy landscape angles and lost sensor input', () => {
+  const {game, sample, advance, listeners} = phone({screen: {}, orientation: -90});
+  game.click('start');
+  sample(0, 34);
+  advance(260);
+  sample(-18, 16);
+  advance(180);
+  assert.ok(game.controls.turn > .5);
+  advance(2600);
+  assert.equal(listeners.size, 0);
+  assert.equal(game.controls.turn, 0);
+  assert.equal(game.element('stick').hidden, false);
+});
+
+test('Stick always works on denial, missing sensors, bad readings or cancelled setup', async () => {
+  for (const options of [
+    {isSecureContext: false}, {DeviceOrientationEvent: undefined},
+    {DeviceOrientationEvent: {requestPermission: async () => 'denied'}},
+    {DeviceOrientationEvent: {requestPermission() { throw Error('blocked'); }}}, {}
+  ]) {
+    const {game, listeners, sample, advance} = phone(options);
+    game.click('start');
+    await Promise.resolve();
+    sample(null, 0); sample(15, NaN); sample(0, 94);
+    advance(2600);
+    assert.equal(game.screen, 'play');
+    assert.equal(listeners.size, 0);
+    assert.equal(game.element('stick').hidden, false);
+    game.pullStickBack();
+    assert.ok(game.controls.brake);
+  }
+  let resolvePermission;
+  const {game, listeners, advance} = phone({
+    DeviceOrientationEvent: {requestPermission: () => new Promise(resolve => { resolvePermission = resolve; })}
+  });
+  game.click('useStick');
+  game.click('roam');
+  assert.equal(resolvePermission, undefined);
+  game.click('break');
+  game.click('useTilt');
+  game.click('continue');
+  assert.equal(game.screen, 'setup');
+  game.click('continue'); // Use stick before the permission response arrives.
+  resolvePermission('granted');
+  await Promise.resolve();
+  advance(100);
+  assert.equal(listeners.size, 0);
+  assert.equal(game.screen, 'play');
+  assert.ok(game.round.free);
+  assert.equal(game.element('stick').hidden, false);
 });

@@ -1,6 +1,6 @@
 # Copy to local.mk and enter the registry path your cluster can pull from.
 REGISTRY = registry.example.com/games
-TAG = 6.0-beta.2
+TAG = 6.0-beta.3
 PLATFORM = linux/amd64
 # Copy values.yaml.example to values.yaml and uncomment the next line to
 # select the deployed image independently of the Docker build settings.

@@ -8,12 +8,10 @@
 
 ## Mobile controls
 
-- [ ] **Prototype tilt steering** on iOS Safari and Android Chrome. Try it as the primary mobile control scheme, with the touch joystick available by choice or when sensors are unavailable.
-  - Use `DeviceOrientationEvent`. Request permission from a tap when required. If permission is denied or no usable readings arrive, keep touch controls active.
-  - Calibrate neutral at the start of play. Account for portrait and landscape orientation and let the player recenter.
-  - Tilt left or right to steer, forward to accelerate and back to brake. Return to neutral to coast. Keep Ultra and Dash within thumb reach.
-  - Start with a ±3° dead zone, full steering at about 25° and light smoothing. Pass steering through the existing mass and ice physics.
-  - Test over HTTPS on real phones. Check for jitter, input lag, comfortable thumb reach and control at maximum mass on ice.
+- [x] **Prototype tilt steering.** Simulated sensor tests cover permission, calibration, rotation, recentering, braking, reverse, ice, mass and fallback.
+- [x] **Add Swipe and automatic grip detection.** Auto uses the calibrated phone angle to choose Swipe or Tilt. Players can choose Swipe, Tilt or Stick directly.
+- [ ] **Playtest pinch zoom** during Swipe cruise, Tilt steering and giant leaps on real phones. Check that lifting either finger leaves steering alone and that the camera keeps its distance across rounds.
+- [ ] **Playtest over HTTPS on real phones** in iOS Safari and Android Chrome. Try playing while reclining. Check the 65° threshold, quick flicks, held turns, tap to coast, braking and reverse. Check the permission prompt, portrait and both landscape grips, steering lag, drift when held steady, and thumb reach for Recenter, Ultra, Dash and the crown. Try a full-size giant on Mirror Lake. Check that a steady forward tilt keeps driving and that pausing or rotating never leaves a turn stuck.
 
 ## Icecream ingress
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#091533">
-<title>SLUSH.EXE · V6 Beta 2 — Winter Wonderland Mayhem</title>
+<title>SLUSH.EXE · V6 Beta 3 — Winter Wonderland Mayhem</title>
 
 <link rel="stylesheet" href="src/play/game.css">
 </head>
@@ -27,8 +27,15 @@
   <button class="square" id="break" aria-label="Pause round" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
  </div>
  <section id="landing" aria-label="Start a round">
-  <div class="kicker"><i></i> V6 BETA 2 <b> / </b> ALPINE DRIFT</div>
+  <div class="kicker"><i></i> V6 BETA 3 <b> / </b> ALPINE DRIFT</div>
   <h1>Get big. Lose control.<br>Wreck the village.</h1>
+  <div id="steering" role="group" aria-label="Steering" hidden>
+   <span>Steering</span>
+   <button type="button" id="useAuto" aria-pressed="false">Auto</button>
+   <button type="button" id="useSwipe" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6M8 8l-4 4 4 4"/></svg>Swipe</button>
+   <button type="button" id="useTilt" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" transform="rotate(23 12 12)"/><path d="m9 18 1 .4M2 10V5h4m16 9v5h-4"/></svg>Tilt</button>
+   <button type="button" id="useStick" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="14" cy="10" r="4" fill="currentColor"/></svg>Stick</button>
+  </div>
   <div class="row">
    <button class="go" id="start"><span><svg><use href="#pad"/></svg> Play 2:30</span></button>
    <button class="minor" id="roam"><span>Free roam</span></button>
@@ -62,6 +69,10 @@
   </button>
   <div id="meterDash"><button id="dash" title="Dash (Shift)" aria-label="Dash"><svg><use href="#bolt"/></svg><span id="ready"></span></button><small id="dashKey">DASH</small></div>
   <div id="stick"><div></div></div>
+  <div id="swipeCue" hidden><b id="swipeAction">↑ Swipe</b><small id="swipeTip">to cruise</small></div>
+  <button type="button" id="recenter" aria-label="Recenter tilt steering" hidden>
+   <span aria-hidden="true"><i id="tiltDot"></i></span><b id="tiltLabel">Recenter</b>
+  </button>
   <button id="reserve" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="Ultra (Space) • Blue gifts give dash shields. Other gifts give Blizzard shots. Fill the lamps first.">
    <span id="rack"><svg aria-hidden="true" viewBox="0 0 18 22"><path d="M9 1v2M2 7l7-4 7 4H2Zm2 0 2 9h6l2-9M9 16v5M6 21h6"/></svg>LAMPS <b id="lampCount">0/1</b></span>
    <span id="ammo">SHOTS <b id="ultraCount">×0</b></span>
@@ -72,15 +83,17 @@
  </div>
  <div id="veil" hidden>
   <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
-   <div class="kicker" id="above"></div>
-   <h2 id="dialogTitle"></h2>
-   <div id="voiceControls" hidden>
-    <label for="voiceMode">Japanese voice</label>
-    <select id="voiceMode"><option value="announcer">Announcer</option><option value="device">Device</option><option value="arcade">Arcade</option></select>
-    <button id="voiceTest" type="button">Test voice</button>
-    <span id="voiceStatus" role="status" hidden></span>
+   <div id="dialogBody">
+    <div class="kicker" id="above"></div>
+    <h2 id="dialogTitle"></h2>
+    <div id="voiceControls" hidden>
+     <label for="voiceMode">Japanese voice</label>
+     <select id="voiceMode"><option value="announcer">Announcer</option><option value="device">Device</option><option value="arcade">Arcade</option></select>
+     <button id="voiceTest" type="button">Test voice</button>
+     <span id="voiceStatus" role="status" hidden></span>
+    </div>
+    <div id="description"></div>
    </div>
-   <div id="description"></div>
    <div class="row"><button class="go" id="continue"><span>Resume</span></button><button class="minor" id="home"><span>Title screen</span></button></div>
   </section>
  </div>
@@ -93,6 +106,8 @@
 <script src="src/play/valley.js"></script>
 <script src="src/play/announcer.js"></script>
 <script src="src/play/voice.js"></script>
+<script src="src/play/tilt.js"></script>
+<script src="src/play/swipe.js"></script>
 <script src="src/play/game.js"></script>
 </body>
 </html>

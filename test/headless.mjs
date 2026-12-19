@@ -6,9 +6,9 @@ import { compileFunction } from 'node:vm';
 const source = name => readFileSync(new URL('../src/play/' + name + '.js', import.meta.url), 'utf8');
 const startSession = compileFunction(`
   'use strict';
-  const window = { AudioContext }, Image = class {}, devicePixelRatio = 1;
+  const window = { AudioContext, ...device }, Image = class {}, devicePixelRatio = 1;
   let innerWidth = 1280, innerHeight = 720;
-  const matchMedia = () => ({ matches: false }), requestAnimationFrame = noop;
+  const matchMedia = query => ({ matches: !!device && query.includes('coarse') }), requestAnimationFrame = noop;
   const events = new Map();
   const addEventListener = (event, fn) => events.set(event, fn);
 
@@ -20,6 +20,8 @@ const startSession = compileFunction(`
   drawMap = noop;
   ${source('announcer')}
   ${source('voice')}
+  ${source('tilt')}
+  ${source('swipe')}
   ${source('game')}
   hud = noop;
   muted = !AudioContext;
@@ -28,11 +30,13 @@ const startSession = compileFunction(`
     get round() { return g; },
     get screen() { return state; },
     get clock() { return clock; },
+    get controls() { return control(); },
+    element: id => document.getElementById(id),
     framing() {
       const p = g.people[0];
       camera(g);
       const crown = pose(p.x, p.y + headY(p) + scaleOf(p), p.z);
-      return { diameter: 2 * radius(p) * cam.k, crown: crown.y };
+      return { diameter: 2 * radius(p) * cam.k, crown: crown.y, back: cam.back, far: cam.far };
     },
     frame: animate,
     begin(seed, held = []) {
@@ -49,6 +53,10 @@ const startSession = compileFunction(`
     point(x, y) {
       arena.onpointermove({ pointerType: 'mouse', movementY: 1, clientX: x, clientY: y });
     },
+    touch(type, x, y, id = 1) {
+      arena.setPointerCapture = noop;
+      arena['on' + type]({ type, pointerType: 'touch', pointerId: id, button: 0, clientX: x, clientY: y });
+    },
     pullStickBack() {
       stick.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
       stick.setPointerCapture = noop;
@@ -60,15 +68,15 @@ const startSession = compileFunction(`
       events.get('resize')();
     }
   };
-`, ['document', 'Math', 'noop', 'paint', 'AudioContext']);
+`, ['document', 'Math', 'noop', 'paint', 'AudioContext', 'device']);
 
 const noop = () => {};
-export function session(paint = noop, AudioContext) {
+export function session(paint = noop, AudioContext, device) {
   const elements = new Map();
   const element = () => ({
     addEventListener: noop, getContext: () => ({ setTransform: noop }),
-    dataset: {}, classList: { toggle: noop }, firstElementChild: { style: {} },
-    focus: noop, blur: noop, setAttribute: noop
+    dataset: {}, style: {}, classList: { add: noop, toggle: noop }, firstElementChild: { style: {} },
+    focus: noop, blur: noop, setAttribute: noop, after: noop, parentElement: { before: noop }
   });
   return startSession({
     createElement: element, addEventListener: noop, activeElement: element(), querySelector: element,
@@ -76,5 +84,5 @@ export function session(paint = noop, AudioContext) {
       if (!elements.has(id)) elements.set(id, element());
       return elements.get(id);
     }
-  }, Object.create(Math), noop, paint, AudioContext);
+  }, Object.create(Math), noop, paint, AudioContext, device);
 }

@@ -63,20 +63,24 @@ function camera(g){
  const my=H*.696+cos(clock*81)*shake;
  // Keep airborne motion visible against the ground and ease over crests.
  const base=floor+clamp(((g.floor??floor)+(g.lift??floor))*.5-floor,-1.15,6.1);
- let back=(20+(g.pull??.2))/zoom;
+ // Start 30% farther back. The player's zoom scales the follow distance,
+ // including the extra room needed when several skaters merge.
+ const distanceScale=1.3/zoom;
+ let back=(20+(g.pull??.2))*distanceScale;
  if(p.crew){
   // Let each added head fill more of the frame. A fixed cap would
   // zoom out by exactly as much as the giant grows.
   const extra=p.crew.length-2,unit=scaleOf(p);
   const pixelsPerUnit=Math.min(H*(1/7+.005*extra),W*(.2+.01*extra));
-  back=Math.max(back,f*unit/pixelsPerUnit);
-  // Reserve room for the top row and hats when leaping off a ridge.
-  if(extra>0)back=Math.max(back,f*(p.y-base+headY(p)+1.05*unit)/(.63*H))
+  // At the closest zoom, still fit the crew and their hats on a leap.
+  const fit=Math.max(f*unit/pixelsPerUnit,f*(p.y-base+headY(p)+1.05*unit)/(.63*H));
+  back=Math.max(back,fit*Math.max(1,distanceScale))
  }
  // Widen the view as the sky darkens to frame the crown and incoming gifts.
  if(g.storm)back*=1+.22*stormLight(g);
  const k=f/back;
- cam={...basis(g.yaw),yaw:g.yaw,x:p.x,z:p.z,y:floor,f,back,k,base,
+ // Keep terrain under the scenery drawn up to 97 m ahead of the player.
+ cam={...basis(g.yaw),yaw:g.yaw,x:p.x,z:p.z,y:floor,f,back,far:back+100,k,base,
   mx:W*.5+sin(clock*92)*shake,my,horizon,eye:base+(my-horizon)/k}
 }
 function onGround(x,z,depth){
